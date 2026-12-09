@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useApp } from '../store/useApp'
 import { getSync, onSync, SyncInfo, signIn, signOutUser, syncNow } from '../lib/sync'
-import { parseConfigText } from '../lib/firebase'
 import { exportBackup, importBackup } from '../lib/backup'
 import { runExport, ExportOpts } from '../lib/export'
 import { publishShare, revokeShare, shareUrl } from '../lib/share'
@@ -35,16 +34,14 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
 
       <h3>Sincronización entre equipos</h3>
       {sync.status === 'noconfig' ? <>
-        <div className="status">Para usar la misma cuenta en la compu y la tablet hace falta Firebase (gratis). Pegá acá la configuración de tu app web de Firebase (o completá el archivo <code>firebase-config.json</code> de la carpeta que subís a Cloudflare, así queda para todos los equipos).</div>
-        <textarea rows={6} style={{ width: '100%' }} placeholder={'{ "apiKey": "...", "authDomain": "...", "projectId": "...", "appId": "..." }'} value={cfg} onChange={e => setCfg(e.target.value)} />
-        <div className="row"><button className="btn primary" onClick={() => { const c = parseConfigText(cfg); if (!c) return setMsg('No pude leer la configuración. Pegá el bloque completo de Firebase.'); localStorage.setItem('firebaseConfig', JSON.stringify(c)); location.reload() }}>Guardar y reiniciar</button></div>
+        <div className="status">La sincronización no está disponible: no se pudo leer la configuración. Revisá la conexión y recargá la página.</div>
       </> : <>
         <div className="row">
           {sync.user ? <><span>✅ {sync.user.name}</span><button className="btn" onClick={syncNow}>Sincronizar ahora</button><button className="btn" onClick={signOutUser}>Cerrar sesión</button></>
             : <button className="btn primary" onClick={signIn}>Iniciar sesión con Google</button>}
         </div>
         <div className="status">Estado: {sync.status}{sync.pending ? ` · pendientes: ${sync.pending}` : ''}{sync.msg ? ` · ${sync.msg}` : ''}</div>
-        {localStorage.getItem('firebaseConfig') && <button className="btn" onClick={() => { localStorage.removeItem('firebaseConfig'); location.reload() }}>Quitar configuración guardada</button>}
+        
       </>}
 
       <h3>Copia de seguridad (JSON)</h3>

@@ -1,8 +1,8 @@
 {
-  "apiKey": "",
-  "authDomain": "",
-  "projectId": "",
-  "storageBucket": "",
-  "messagingSenderId": "",
-  "appId": ""
+  "apiKey": "AIzaSyCTjnw72EXs6GMcBkSLcWAWXk_tNml6veI",
+  "authDomain": "aplicacion-para-apuntes.firebaseapp.com",
+  "projectId": "aplicacion-para-apuntes",
+  "storageBucket": "aplicacion-para-apuntes.firebasestorage.app",
+  "messagingSenderId": "944211057250",
+  "appId": "1:944211057250:web:da41ab5b4d4e551ba9cf3b"
 }
