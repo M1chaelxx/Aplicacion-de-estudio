@@ -1,8 +1,8 @@
 export type Background = 'plain' | 'grid' | 'lines' | 'axes'
-export type BlockType = 'text' | 'formula' | 'graph' | 'physics' | 'image' | 'draw'
+export type BlockType = 'text' | 'formula' | 'graph' | 'physics' | 'image' | 'draw' | 'instrument'
 
 export interface Subject { id: string; name: string; color: string; order: number; updatedAt: number; deleted?: boolean }
-export interface Unit { id: string; subjectId: string; name: string; order: number; updatedAt: number; deleted?: boolean }
+export interface Unit { id: string; subjectId: string; name: string; auto?: boolean; order: number; updatedAt: number; deleted?: boolean }
 export interface Note { id: string; unitId: string; title: string; author?: string; shareToken?: string; pageIds: string[]; updatedAt: number; deleted?: boolean }
 
 /** Trazo: pts = [x,y,presión, x,y,presión, ...] en coordenadas de la hoja. */
@@ -19,6 +19,7 @@ export interface Block {
   id: string
   type: BlockType
   x: number; y: number; w: number; h: number; z: number
+  rot?: number         // giro en grados
   data: any
 }
 

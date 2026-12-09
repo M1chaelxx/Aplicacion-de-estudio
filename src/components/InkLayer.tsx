@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useApp } from '../store/useApp'
 import { Stroke, uid, Page } from '../types'
 import { makeTouchTracker, applyGesture, capture } from '../lib/gesture'
+import { worldEdges } from './blocks/InstrumentBlock'
 import { strokeOutline, outlineToPath2D, simplify, hitStroke } from '../lib/ink'
 
 const pathCache = new WeakMap<Stroke, Path2D>()
@@ -38,7 +39,7 @@ export default function InkLayer({ page, zoom, cam, readOnly, scale = 1, infinit
   const theme = useApp(s => s.theme)
   const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1)) * scale
   const erased = useRef(new Set<string>())
-  const cur = useRef<{ pts: number[]; blockId?: string; ox: number; oy: number; id: number; kind: 'draw' | 'erase' | 'laser' } | null>(null)
+  const cur = useRef<{ pts: number[]; blockId?: string; ox: number; oy: number; id: number; kind: 'draw' | 'erase' | 'laser'; lock?: [number, number, number, number] } | null>(null)
   const penSeen = useRef(0)
   const trail = useRef<{ x: number; y: number; t: number }[]>([])
   const raf = useRef(0)
@@ -121,7 +122,19 @@ export default function InkLayer({ page, zoom, cam, readOnly, scale = 1, infinit
       if (b) { blockId = b.id; ox = b.x; oy = b.y }
     }
     const pr = e.pointerType === 'pen' ? Math.max(0.05, e.pressure || 0.5) : 0.5
-    cur.current = { pts: kind === 'draw' ? [x - ox, y - oy, pr] : [], blockId, ox, oy, id: e.pointerId, kind }
+    // trazo recto pegado al borde de una regla, escuadra o transportador
+    let lock: [number, number, number, number] | undefined, sx = x, sy = y
+    if (kind === 'draw') {
+      let best = 18
+      for (const ins of page.blocks.filter(b => b.type === 'instrument')) for (const sg of worldEdges(ins)) {
+        const [ax, ay, bx, by] = sg, dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2))
+        const dist = Math.hypot(ax + t * dx - x, ay + t * dy - y)
+        if (dist < best) { best = dist; lock = sg }
+      }
+      if (lock) { const [ax, ay, bx, by] = lock, dx = bx - ax, dy = by - ay, t = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy); sx = ax + t * dx; sy = ay + t * dy; blockId = undefined; ox = 0; oy = 0 }
+    }
+    cur.current = { pts: kind === 'draw' ? [sx - ox, sy - oy, pr] : [], blockId, ox, oy, id: e.pointerId, kind, lock }
     trail.current = [{ x, y, t: performance.now() }]
     erased.current = new Set()
     if (kind === 'erase') eraseAt(x, y)
@@ -140,7 +153,10 @@ export default function InkLayer({ page, zoom, cam, readOnly, scale = 1, infinit
     const evs = (e.nativeEvent as PointerEvent).getCoalescedEvents?.() || [e.nativeEvent as PointerEvent]
     for (const ev of evs.length ? evs : [e.nativeEvent as PointerEvent]) {
       const { x, y } = pos(ev)
-      if (c.kind === 'draw') {
+      if (c.kind === 'draw' && c.lock) {
+        const [ax, ay, bx, by] = c.lock, dx = bx - ax, dy = by - ay, t = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)
+        c.pts = [c.pts[0], c.pts[1], c.pts[2], ax + t * dx, ay + t * dy, c.pts[2]]
+      } else if (c.kind === 'draw') {
         const pr = ev.pointerType === 'pen' ? Math.max(0.05, ev.pressure || 0.5) : 0.5
         c.pts.push(x - c.ox, y - c.oy, pr)
       } else if (c.kind === 'erase') eraseAt(x, y)

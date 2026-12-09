@@ -10,6 +10,7 @@ import GraphBlock from './blocks/GraphBlock'
 import PhysicsBlock from './blocks/PhysicsBlock'
 import ImageBlock, { saveImageFile } from './blocks/ImageBlock'
 import DrawBlock from './blocks/DrawBlock'
+import InstrumentBlock from './blocks/InstrumentBlock'
 import { applyGesture, makeTouchTracker } from '../lib/gesture'
 
 export function BlockContent({ b, readOnly, classMode }: { b: Block; readOnly: boolean; classMode: boolean }) {
@@ -20,6 +21,7 @@ export function BlockContent({ b, readOnly, classMode }: { b: Block; readOnly: b
     case 'physics': return <PhysicsBlock block={b} readOnly={readOnly} />
     case 'image': return <ImageBlock block={b} readOnly={readOnly} />
     case 'draw': return <DrawBlock block={b} />
+    case 'instrument': return <InstrumentBlock block={b} readOnly={readOnly} />
   }
 }
 
@@ -50,8 +52,10 @@ export default function PageView({ page, readOnly = false }: { page: Page; readO
   }, [])
   useLayoutEffect(() => {
     if (infinite) return
-    useApp.getState().setZoom(Math.min(1, (scroller.current!.clientWidth - 32) / W))
-  }, [page.id, W, infinite])
+    // al presentar se ajusta al ancho de la pantalla (puede ampliar); al editar nunca pasa de 100 %
+    const fit = (scroller.current!.clientWidth - (classMode ? 24 : 32)) / W
+    useApp.getState().setZoom(classMode ? Math.min(2.5, fit) : Math.min(1, fit))
+  }, [page.id, W, infinite, classMode])
 
   // pegar imágenes
   useEffect(() => {

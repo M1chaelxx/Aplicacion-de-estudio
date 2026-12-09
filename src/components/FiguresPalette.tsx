@@ -1,6 +1,7 @@
 import { useApp } from '../store/useApp'
 import { insertPos } from '../lib/insert'
-import { FIGURES } from '../lib/figures'
+import { FIGURES, CATS } from '../lib/figures'
+import { drawInstrument } from './blocks/InstrumentBlock'
 import { drawShape } from './blocks/ShapeFigure'
 import { Arrow } from './blocks/PhysicsBlock'
 
@@ -13,11 +14,11 @@ const thumbs: Record<string, React.ReactElement> = {
 }
 
 export default function FiguresPalette({ onClose }: { onClose(): void }) {
-  const cats = [...new Set(FIGURES.map(f => f.cat))]
+  const cats = CATS
   const insert = (id: string) => {
     const f = FIGURES.find(x => x.id === id)!
     const st = useApp.getState()
-    st.addBlock({ type: 'physics', ...insertPos(), w: f.w, h: f.h, data: { ...structuredClone(f.data), kind: f.kind } })
+    st.addBlock({ type: f.kind === 'instrument' ? 'instrument' : 'physics', ...insertPos(), w: f.w, h: f.h, data: f.kind === 'instrument' ? structuredClone(f.data) : { ...structuredClone(f.data), kind: f.kind } })
     onClose()
   }
   return (
@@ -30,7 +31,9 @@ export default function FiguresPalette({ onClose }: { onClose(): void }) {
           <div className="figs">
             {FIGURES.filter(f => f.cat === c).map(f => (
               <button key={f.id} className="fig" onClick={() => insert(f.id)}>
-                {thumbs[f.id] || <svg viewBox="0 0 160 70" preserveAspectRatio="xMidYMid meet" style={{ color: 'var(--text)' }}>{drawShape(f.data.shape, 160, 70, { ...f.data, label: f.data.label })}</svg>}
+                {thumbs[f.id] || (f.kind === 'instrument'
+                  ? <svg viewBox={`0 0 ${f.w} ${f.h}`} style={{ color: 'var(--text)' }}>{f.data.kind === 'compass' ? <g><line x1="120" y1="290" x2="190" y2="70" stroke="currentColor" strokeWidth="16" /><line x1="260" y1="290" x2="190" y2="70" stroke="currentColor" strokeWidth="16" /><circle cx="190" cy="70" r="16" fill="var(--panel2)" stroke="currentColor" strokeWidth="6" /></g> : drawInstrument(f.data.kind, f.w, f.h, f.data)}</svg>
+                  : <svg viewBox={`0 0 ${f.w} ${f.h}`} preserveAspectRatio="xMidYMid meet" style={{ color: 'var(--text)' }}>{drawShape(f.data.shape, f.w, f.h, f.data)}</svg>)}
                 {f.name}
               </button>
             ))}

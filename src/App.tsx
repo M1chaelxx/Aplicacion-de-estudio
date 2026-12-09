@@ -5,6 +5,7 @@ import Toolbar from './components/Toolbar'
 import PageView from './components/PageView'
 import FiguresPalette from './components/FiguresPalette'
 import ClassBar from './components/ClassBar'
+import FormulaDock from './components/FormulaDock'
 import ShareViewer from './components/ShareViewer'
 import { SettingsDialog, ExportDialog, ShareDialog, SyncChip } from './components/Dialogs'
 import { insertBlock } from './lib/insert'
@@ -73,13 +74,17 @@ function Editor() {
       <Sidebar />
       <Toolbar onFigures={() => setDlg('figs')} onExport={k => setDlg(k)} onSettings={() => setDlg('settings')} onShare={() => setDlg('share')}
         onToggleSide={() => setSide(!side)} sync={<SyncChip onClick={() => setDlg('settings')} />} />
-      <main className="main">
+      <main className="main main-row">
         {s.page ? <>
-          {!s.classMode && <PageTabs />}
-          <PageView key={s.page.id} page={s.page as Page} />
+          <div className="main-col">
+            {!s.classMode && <PageTabs />}
+            <PageView key={s.page.id} page={s.page as Page} />
+          </div>
+          {s.formulaDock && !s.classMode && <FormulaDock />}
         </> : <div style={{ margin: 'auto', textAlign: 'center', color: 'var(--muted)', padding: 30, maxWidth: 480 }}>
           <h2>Apuntes de Matemática y Física</h2>
-          <p>Creá una materia en el panel izquierdo (botón «＋ Materia»), agregale una unidad o tema y después un apunte para empezar.</p>
+          <p>Con crear una materia ya podés escribir: se abre un apunte listo. Las unidades o temas son opcionales.</p>
+          <button className="btn primary" style={{ fontSize: 18, padding: '12px 22px' }} onClick={() => { const n = (prompt('Nombre de la materia (ej.: Física 4°)') || '').trim(); if (n) s.addSubject(n) }}>＋ Crear mi primera materia</button>
         </div>}
       </main>
       {s.classMode && <ClassBar />}

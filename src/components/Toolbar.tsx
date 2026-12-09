@@ -8,11 +8,16 @@ const COLORS = ['auto', '#d92d3a', '#2f6fed', '#1f9d55', '#e08a00', '#8e4ec6']
 const BGS: [Background, string][] = [['plain', 'Liso'], ['grid', 'Cuadriculado'], ['lines', 'Rayado'], ['axes', 'Ejes cartesianos']]
 
 export function Menu({ label, children, right, title }: { label: ReactNode; children: (close: () => void) => ReactNode; right?: boolean; title?: string }) {
-  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState<{ top: number; left?: number; right?: number } | null>(null)
+  const toggle = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (pos) return setPos(null)
+    const r = e.currentTarget.getBoundingClientRect()
+    setPos(right ? { top: r.bottom + 4, right: window.innerWidth - r.right } : { top: r.bottom + 4, left: Math.min(r.left, window.innerWidth - 260) })
+  }
   return (
-    <div className="menu" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false) }}>
-      <button className="btn" title={title} onClick={() => setOpen(!open)}>{label}</button>
-      {open && <div className={'menu-pop' + (right ? ' right' : '')} onClick={() => setOpen(false)}>{children(() => setOpen(false))}</div>}
+    <div className="menu" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setPos(null) }}>
+      <button className="btn" title={title} onClick={toggle}>{label}</button>
+      {pos && <div className="menu-pop" style={{ position: 'fixed', ...pos }} onClick={() => setPos(null)}>{children(() => setPos(null))}</div>}
     </div>
   )
 }
@@ -33,58 +38,70 @@ export default function Toolbar({ onFigures, onExport, onSettings, onShare, onTo
   }
   return (
     <div className="topbar">
-      <button className="btn icon" title="Mostrar/ocultar materias" onClick={onToggleSide}>☰</button>
-      <span className="title">{note ? note.title : 'Sin apunte abierto'}</span>
-      <span className="status">{s.saveState === 'saving' ? 'Guardando…' : '✓ Guardado'}</span>
-      {sync}
-      <span className="sep" />
-      {note && <>
-        {T('select', '🖱', 'Seleccionar / mover (V)')}
-        {T('pen', '✏️', 'Lápiz (P)')}
-        {T('hl', '🖍', 'Resaltador (H)')}
-        {T('eraser', '🧽', 'Borrador (E)')}
-        {T('laser', '🔴', 'Puntero láser (L)')}
-        {(s.tool === 'pen' || s.tool === 'hl') && <>
-          {(pen ? ['#ffe14d', '#7CFC9a', '#ff9ec7', '#7fd4ff'] : COLORS).map(c => (
-            <button key={c} className={'swatch' + ((pen ? s.pen.hlColor : s.pen.color) === c ? ' on' : '')} title={c === 'auto' ? 'Color del tema' : c}
-              style={{ background: c === 'auto' ? 'linear-gradient(135deg,#111 50%,#fff 50%)' : c }}
-              onClick={() => s.setPen(pen ? { hlColor: c } : { color: c })} />
-          ))}
-          <input type="range" min={pen ? 8 : 1} max={pen ? 40 : 14} value={pen ? s.pen.hlWidth : s.pen.width} title="Grosor"
-            onChange={e => s.setPen(pen ? { hlWidth: +e.target.value } : { width: +e.target.value })} style={{ width: 90 }} />
+      <div className="tb-row">
+        <button className="btn icon" title="Mostrar/ocultar materias" onClick={onToggleSide}>☰</button>
+        <span className="title">{note ? note.title : 'Sin apunte abierto'}</span>
+        <span className="status">{s.saveState === 'saving' ? 'Guardando…' : '✓ Guardado'}</span>
+        {sync}
+        <span className="spacer" />
+        {note && <>
+          <Menu label="⬇ Exportar" right>{() => <>
+            <button onClick={() => onExport('pdf-page')}>PDF de esta página</button>
+            <button onClick={() => onExport('pdf-note')}>PDF del apunte completo</button>
+            <button onClick={() => onExport('png')}>PNG de esta página</button>
+          </>}</Menu>
+          <button className="btn" title="Enlace de solo lectura" onClick={onShare}>🔗 Compartir</button>
+          <button className="btn primary" title="Pantalla completa, láser, paso a paso (C)" onClick={() => enterClass()}>🎓 Modo clase</button>
         </>}
-        <button className="btn icon" title="Deshacer (Ctrl+Z)" disabled={!s.past.length} onClick={s.undo}>↶</button>
-        <button className="btn icon" title="Rehacer (Ctrl+Shift+Z)" disabled={!s.future.length} onClick={s.redo}>↷</button>
-        <span className="sep" />
-        <Menu label="＋ Insertar">{() => <>
-          <button onClick={() => insertBlock('text')}>🅣 Texto (T)</button>
-          <button onClick={() => insertBlock('formula')}>∑ Fórmula (F)</button>
-          <button onClick={() => insertBlock('graph')}>📈 Gráfico de funciones (G)</button>
-          <button onClick={() => insertBlock('draw')}>✍ Zona de dibujo a mano</button>
-          <button onClick={() => insertBlock('image')}>🖼 Imagen</button>
-        </>}</Menu>
-        <button className="btn" onClick={onFigures} title="Vectores, plano inclinado, DCL, resortes…">🔺 Figuras de física</button>
-        <Menu label="▦ Fondo">{() => BGS.map(([k, n]) => <button key={k} onClick={() => s.setBackground(k)}>{s.page?.background === k ? '✓ ' : ''}{n}</button>)}</Menu>
-        <Menu label="📄 Hoja">{() => <>
-          {(Object.keys(PAGE_SIZES) as PageSize[]).map(k => <button key={k} onClick={() => s.setPageSize(k)}>{(s.page?.size ?? 'continua') === k ? '✓ ' : ''}{PAGE_SIZES[k].name}</button>)}
-        </>}</Menu>
-        <button className="btn icon" title="Alejar" onClick={() => zoomBy(1 / 1.15)}>−</button>
-        <span className="status" style={{ minWidth: 36, textAlign: 'center' }}>{Math.round(zoomVal * 100)}%</span>
-        <button className="btn icon" title="Acercar" onClick={() => zoomBy(1.15)}>＋</button>
-        {inf && <button className="btn icon" title="Volver al inicio de la pizarra" onClick={() => s.setView({ x: 120, y: 90, z: 1 })}>⌖</button>}
-      </>}
-      <span className="spacer" />
-      {note && <>
-        <Menu label="⬇ Exportar" right>{() => <>
-          <button onClick={() => onExport('pdf-page')}>PDF de esta página</button>
-          <button onClick={() => onExport('pdf-note')}>PDF del apunte completo</button>
-          <button onClick={() => onExport('png')}>PNG de esta página</button>
-        </>}</Menu>
-        <button className="btn" title="Enlace de solo lectura" onClick={onShare}>🔗 Compartir</button>
-        <button className="btn" title="Pantalla completa, láser, paso a paso (C)" onClick={() => enterClass()}>🎓 Modo clase</button>
-      </>}
-      <button className="btn icon" title={s.theme === 'dark' ? 'Modo claro' : 'Modo oscuro'} onClick={() => s.setTheme(s.theme === 'dark' ? 'light' : 'dark')}>{s.theme === 'dark' ? '☀️' : '🌙'}</button>
-      <button className="btn icon" title="Ajustes, autoría, sincronización y copia de seguridad" onClick={onSettings}>⚙️</button>
+        <button className="btn icon" title={s.theme === 'dark' ? 'Modo claro' : 'Modo oscuro'} onClick={() => s.setTheme(s.theme === 'dark' ? 'light' : 'dark')}>{s.theme === 'dark' ? '☀️' : '🌙'}</button>
+        <button className="btn icon" title="Ajustes, autoría, sincronización y copia de seguridad" onClick={onSettings}>⚙️</button>
+      </div>
+      {note && (
+        <div className="tb-row tb-tools">
+          <div className="tb-group">
+            {T('select', '🖱', 'Seleccionar / mover (V)')}
+            {T('pen', '✏️', 'Lápiz (P)')}
+            {T('hl', '🖍', 'Resaltador (H)')}
+            {T('eraser', '🧽', 'Borrador (E)')}
+            {T('laser', '🔴', 'Puntero láser (L)')}
+          </div>
+          {(s.tool === 'pen' || s.tool === 'hl') && <div className="tb-group">
+            {(pen ? ['#ffe14d', '#7CFC9a', '#ff9ec7', '#7fd4ff'] : COLORS).map(c => (
+              <button key={c} className={'swatch' + ((pen ? s.pen.hlColor : s.pen.color) === c ? ' on' : '')} title={c === 'auto' ? 'Color del tema' : c}
+                style={{ background: c === 'auto' ? 'linear-gradient(135deg,#111 50%,#fff 50%)' : c }}
+                onClick={() => s.setPen(pen ? { hlColor: c } : { color: c })} />
+            ))}
+            <input type="range" min={pen ? 8 : 1} max={pen ? 40 : 14} value={pen ? s.pen.hlWidth : s.pen.width} title="Grosor"
+              onChange={e => s.setPen(pen ? { hlWidth: +e.target.value } : { width: +e.target.value })} style={{ width: 90 }} />
+          </div>}
+          <div className="tb-group">
+            <button className="btn icon" title="Deshacer (Ctrl+Z)" disabled={!s.past.length} onClick={s.undo}>↶</button>
+            <button className="btn icon" title="Rehacer (Ctrl+Shift+Z)" disabled={!s.future.length} onClick={s.redo}>↷</button>
+          </div>
+          <div className="tb-group">
+            <Menu label="＋ Insertar">{() => <>
+              <button onClick={() => insertBlock('text')}>🅣 Texto (T)</button>
+              <button onClick={() => insertBlock('formula')}>∑ Fórmula (F)</button>
+              <button onClick={() => insertBlock('graph')}>📈 Gráfico de funciones (G)</button>
+              <button onClick={() => insertBlock('draw')}>✍ Zona de dibujo a mano</button>
+              <button onClick={() => insertBlock('image')}>🖼 Imagen</button>
+            </>}</Menu>
+            <button className="btn" onClick={onFigures} title="Figuras de física, geometría e instrumentos (regla, compás…)">🔺 Figuras</button>
+          </div>
+          <div className="tb-group">
+            <Menu label="▦ Fondo">{() => BGS.map(([k, n]) => <button key={k} onClick={() => s.setBackground(k)}>{s.page?.background === k ? '✓ ' : ''}{n}</button>)}</Menu>
+            <Menu label="📄 Hoja">{() => <>
+              {(Object.keys(PAGE_SIZES) as PageSize[]).map(k => <button key={k} onClick={() => s.setPageSize(k)}>{(s.page?.size ?? 'continua') === k ? '✓ ' : ''}{PAGE_SIZES[k].name}</button>)}
+            </>}</Menu>
+          </div>
+          <div className="tb-group">
+            <button className="btn icon" title="Alejar" onClick={() => zoomBy(1 / 1.15)}>−</button>
+            <span className="status" style={{ minWidth: 40, textAlign: 'center' }}>{Math.round(zoomVal * 100)}%</span>
+            <button className="btn icon" title="Acercar" onClick={() => zoomBy(1.15)}>＋</button>
+            {inf && <button className="btn icon" title="Volver al inicio de la pizarra" onClick={() => s.setView({ x: 120, y: 90, z: 1 })}>⌖</button>}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

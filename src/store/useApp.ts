@@ -29,7 +29,10 @@ interface State {
   init(): Promise<void>
   // organización
   addSubject(name: string): Promise<void>
-  addUnit(subjectId: string, name: string): Promise<void>
+  addUnit(subjectId: string, name: string, auto?: boolean): Promise<string>
+  addQuickNote(subjectId: string): Promise<void>
+  formulaDock: boolean
+  setFormulaDock(v: boolean): void
   addNote(unitId: string, title: string, template?: string): Promise<void>
   rename(kind: 'subject' | 'unit' | 'note', id: string, name: string): Promise<void>
   setNoteAuthor(id: string, author: string): Promise<void>
@@ -143,11 +146,21 @@ export const useApp = create<State>((set, get) => {
       const colors = ['#2f6fed', '#e5484d', '#30a46c', '#f5a524', '#8e4ec6', '#0ea5a5']
       const s: Subject = { id: uid(), name, color: colors[get().subjects.length % colors.length], order: get().subjects.length, updatedAt: now() }
       set({ subjects: [...get().subjects, s] }); await saveEntity('subjects', s)
+      await get().addQuickNote(s.id)          // con crear la materia ya hay un apunte listo para escribir
     },
-    async addUnit(subjectId, name) {
-      const u: Unit = { id: uid(), subjectId, name, order: get().units.filter(u => u.subjectId === subjectId).length, updatedAt: now() }
+    async addUnit(subjectId, name, auto = false) {
+      const u: Unit = { id: uid(), subjectId, name, ...(auto ? { auto: true } : {}), order: get().units.filter(u => u.subjectId === subjectId).length, updatedAt: now() }
       set({ units: [...get().units, u] }); await saveEntity('units', u)
+      return u.id
     },
+    async addQuickNote(subjectId) {
+      let unit = get().units.find(u => u.subjectId === subjectId && u.auto)
+      const unitId = unit ? unit.id : await get().addUnit(subjectId, 'General', true)
+      const n = get().notes.filter(n => get().units.find(u => u.id === n.unitId)?.subjectId === subjectId).length + 1
+      await get().addNote(unitId, `Apunte ${n}`, localStorage.getItem('tpl') || 'blank')
+    },
+    formulaDock: false,
+    setFormulaDock: v => set({ formulaDock: v }),
     async addNote(unitId, title, template = 'blank') {
       const n: Note = { id: uid(), unitId, title, author: get().author || undefined, pageIds: [], updatedAt: now() }
       const blocks = (TEMPLATES.find(t => t.id === template) || TEMPLATES[0]).build()
