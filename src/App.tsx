@@ -3,15 +3,41 @@ import { useApp } from './store/useApp'
 import Sidebar from './components/Sidebar'
 import Toolbar from './components/Toolbar'
 import PageView from './components/PageView'
-import { Page } from './types'
-import { insertBlock } from './lib/insert'
 import FiguresPalette from './components/FiguresPalette'
+import ClassBar from './components/ClassBar'
+import ShareViewer from './components/ShareViewer'
+import { SettingsDialog, ExportDialog, ShareDialog, SyncChip } from './components/Dialogs'
+import { insertBlock } from './lib/insert'
+import { initSync, schedulePush } from './lib/sync'
+import { enterClass, exitClass, nextStep, prevStep } from './lib/classmode'
+import { Page } from './types'
+
+const shareToken = () => location.hash.match(/^#\/s\/([\w-]+)/)?.[1]
 
 export default function App() {
+  const [token, setToken] = useState(shareToken())
+  useEffect(() => { const h = () => setToken(shareToken()); window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h) }, [])
+  useEffect(() => { document.documentElement.dataset.theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') }, [])
+  if (token) return <ShareViewerRoot token={token} />
+  return <Editor />
+}
+
+function ShareViewerRoot({ token }: { token: string }) {
+  useEffect(() => { useApp.getState().setTheme((localStorage.getItem('theme') as any) || 'light') }, [])
+  return <ShareViewer token={token} />
+}
+
+function Editor() {
   const s = useApp()
-  const [side, setSide] = useState(true)
-  const [figs, setFigs] = useState(false)
-  useEffect(() => { s.init() }, [])
+  const [side, setSide] = useState(window.innerWidth > 900)
+  const [dlg, setDlg] = useState<null | 'figs' | 'settings' | 'share' | 'pdf-page' | 'pdf-note' | 'png'>(null)
+
+  useEffect(() => { s.init(); initSync() /* eslint-disable-next-line */ }, [])
+  useEffect(() => { if (s.syncTick) schedulePush() }, [s.syncTick])
+  useEffect(() => {
+    const fs = () => { if (!document.fullscreenElement && useApp.getState().classMode) useApp.getState().setClassMode(false) }
+    document.addEventListener('fullscreenchange', fs); return () => document.removeEventListener('fullscreenchange', fs)
+  }, [])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
@@ -24,14 +50,19 @@ export default function App() {
       if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); return }
       if (typing || mod) return
       const k = e.key.toLowerCase()
+      if (st.classMode) {
+        if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); nextStep(); return }
+        if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); prevStep(); return }
+      }
       const map: Record<string, any> = { v: 'select', p: 'pen', h: 'hl', e: 'eraser', l: 'laser' }
+      if (!st.page) return
       if (k === 't') { e.preventDefault(); insertBlock('text'); return }
       if (k === 'f') { e.preventDefault(); insertBlock('formula'); return }
       if (k === 'g') { e.preventDefault(); insertBlock('graph'); return }
-      if (k === 'c') { st.setClassMode(true); return }
+      if (k === 'c') { st.classMode ? exitClass() : enterClass(); return }
       if (map[k]) st.setTool(map[k])
       else if (e.key === 'Delete' || e.key === 'Backspace') { if (st.selectedId) { e.preventDefault(); st.deleteBlock(st.selectedId) } }
-      else if (e.key === 'Escape') { st.select(null); if (st.classMode) st.setClassMode(false) }
+      else if (e.key === 'Escape') { st.select(null); if (st.classMode) exitClass() }
     }
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key)
   }, [])
@@ -40,17 +71,22 @@ export default function App() {
   return (
     <div className={'app' + (side ? '' : ' no-side') + (s.classMode ? ' class-mode' : '')}>
       <Sidebar />
-      <Toolbar onFigures={() => setFigs(true)} onExport={() => {}} onSettings={() => {}} onShare={() => {}} onToggleSide={() => setSide(!side)} sync={null} />
+      <Toolbar onFigures={() => setDlg('figs')} onExport={k => setDlg(k)} onSettings={() => setDlg('settings')} onShare={() => setDlg('share')}
+        onToggleSide={() => setSide(!side)} sync={<SyncChip onClick={() => setDlg('settings')} />} />
       <main className="main">
         {s.page ? <>
-          <PageTabs />
+          {!s.classMode && <PageTabs />}
           <PageView key={s.page.id} page={s.page as Page} />
-        </> : <div style={{ margin: 'auto', textAlign: 'center', color: 'var(--muted)', padding: 30 }}>
+        </> : <div style={{ margin: 'auto', textAlign: 'center', color: 'var(--muted)', padding: 30, maxWidth: 480 }}>
           <h2>Apuntes de Matemática y Física</h2>
-          <p>Creá una materia en el panel izquierdo, agregale una unidad y un apunte para empezar.</p>
+          <p>Creá una materia en el panel izquierdo (botón «＋ Materia»), agregale una unidad o tema y después un apunte para empezar.</p>
         </div>}
       </main>
-      {figs && <FiguresPalette onClose={() => setFigs(false)} />}
+      {s.classMode && <ClassBar />}
+      {dlg === 'figs' && <FiguresPalette onClose={() => setDlg(null)} />}
+      {dlg === 'settings' && <SettingsDialog onClose={() => setDlg(null)} />}
+      {dlg === 'share' && s.noteId && <ShareDialog onClose={() => setDlg(null)} />}
+      {(dlg === 'pdf-page' || dlg === 'pdf-note' || dlg === 'png') && s.noteId && <ExportDialog kind={dlg} onClose={() => setDlg(null)} />}
     </div>
   )
 }

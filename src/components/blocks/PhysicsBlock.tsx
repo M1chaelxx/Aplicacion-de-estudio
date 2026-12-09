@@ -1,3 +1,4 @@
+import { capture } from '../../lib/gesture'
 import { useRef, ReactNode } from 'react'
 import { Block, uid } from '../../types'
 import { useApp } from '../../store/useApp'
@@ -67,7 +68,7 @@ function ForceField({ b, list, listKey, body, sumLabel }: { b: Block; list: Vec[
         return <g key={v.id}>{out}
           <Arrow x1={ox} y1={oy} x2={t.x} y2={t.y} color={v.color} w={4} label={v.name} />
           <circle cx={t.x} cy={t.y} r="12" fill="transparent" style={{ cursor: 'grab', touchAction: 'none' }}
-            onPointerDown={e => { e.stopPropagation(); (e.target as Element).setPointerCapture(e.pointerId); drag.current = v.id }} />
+            onPointerDown={e => { e.stopPropagation(); capture((e.target as Element), e.pointerId); drag.current = v.id }} />
         </g>
       })}
       {d.sum && list.length > 1 && R > 0.01 && <>
@@ -257,7 +258,7 @@ function Polygon({ b }: { b: Block }) {
             : <path d={`M${s1[0]},${s1[1]} A ${r} ${r} 0 0 ${sign > 0 ? 0 : 1} ${s2[0]},${s2[1]}`} fill="none" stroke="#d92d3a" strokeWidth="2" />)}
           {d.angles && <text x={lx} y={ly + 5} textAnchor="middle" fontSize="15" fill="#d92d3a" fontWeight="600">{Math.round(norm[i] * 10) / 10}°</text>}
           <circle cx={p[0]} cy={p[1]} r="8" fill="var(--sheet)" stroke="var(--accent)" strokeWidth="3" style={{ cursor: 'grab', touchAction: 'none' }}
-            onPointerDown={e => { e.stopPropagation(); (e.target as Element).setPointerCapture(e.pointerId); drag.current = i }} />
+            onPointerDown={e => { e.stopPropagation(); capture((e.target as Element), e.pointerId); drag.current = i }} />
           <text x={p[0] - (bx / bl) * 24 * inward * -1 + (bx / bl) * -26 * inward} y={p[1] + (by / bl) * -26 * inward + 5} textAnchor="middle" fontSize="18" fontWeight="700" fill="currentColor">{names[i]}</text>
         </g>
       })}

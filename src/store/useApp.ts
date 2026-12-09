@@ -1,14 +1,16 @@
 import { create } from 'zustand'
-import { Subject, Unit, Note, Page, Block, Stroke, Background, uid } from '../types'
+import { Subject, Unit, Note, Page, Block, Stroke, Background, PageSize, PAGE_SIZES, View, uid } from '../types'
 import { dbPut, dbAll, dbGet, metaGet, metaSet } from '../lib/db'
 import { TEMPLATES } from '../lib/templates'
 
 export type Tool = 'select' | 'pen' | 'hl' | 'eraser' | 'laser'
 export interface PenSettings { color: string; width: number; hlColor: string; hlWidth: number }
-export interface Snapshot { blocks: Block[]; ink: Stroke[]; background: Background; height: number }
+export interface Snapshot { blocks: Block[]; ink: Stroke[]; background: Background; height: number; width?: number; size?: PageSize }
+const viewMem: Record<string, View> = {}
 
 interface State {
   ready: boolean
+  viewer: boolean            // modo solo lectura (enlace compartido): no guarda nada
   subjects: Subject[]; units: Unit[]; notes: Note[]
   noteId: string | null; pageId: string | null
   page: Page | null
@@ -20,6 +22,7 @@ interface State {
   classMode: boolean
   revealed: Record<string, number>
   zoom: number
+  view: View
   saveState: 'saved' | 'saving'
   past: Snapshot[]; future: Snapshot[]
   syncTick: number
@@ -57,6 +60,9 @@ interface State {
   setClassMode(on: boolean): void
   reveal(id: string, n: number): void
   setZoom(z: number): void
+  setView(v: Partial<View>): void
+  setPageSize(size: PageSize): void
+  setViewer(v: boolean): void
   reloadFromDb(): Promise<void>
   externalPage(p: Page): void
 }
@@ -70,21 +76,22 @@ const textOf = (blocks: Block[]) => blocks.map(b => {
 }).join(' ').replace(/\s+/g, ' ').trim()
 
 let saveTimer: any = null
-const snap = (p: Page): Snapshot => ({ blocks: p.blocks, ink: p.ink, background: p.background, height: p.height })
+const snap = (p: Page): Snapshot => ({ blocks: p.blocks, ink: p.ink, background: p.background, height: p.height, width: p.width, size: p.size })
 
 const newPage = (noteId: string, blocks: Block[] = []): Page =>
-  ({ id: uid(), noteId, background: 'plain', height: 1500, blocks, ink: [], text: textOf(blocks), updatedAt: now() })
+  ({ id: uid(), noteId, background: 'plain', size: 'continua', width: 1100, height: 1500, blocks, ink: [], text: textOf(blocks), updatedAt: now() })
 
 export const useApp = create<State>((set, get) => {
   const flush = async () => {
     const p = get().page
-    if (!p) return
+    if (!p || get().viewer) return
     await dbPut('pages', p)
     const n = get().notes.find(n => n.id === p.noteId)
     if (n) await dbPut('notes', { ...n, updatedAt: now() })
     set({ saveState: 'saved', syncTick: get().syncTick + 1 })
   }
   const scheduleSave = () => {
+    if (get().viewer) return
     set({ saveState: 'saving' })
     clearTimeout(saveTimer)
     saveTimer = setTimeout(flush, 500)
@@ -103,10 +110,10 @@ export const useApp = create<State>((set, get) => {
   }
 
   return {
-    ready: false, subjects: [], units: [], notes: [], noteId: null, pageId: null, page: null,
+    ready: false, viewer: false, subjects: [], units: [], notes: [], noteId: null, pageId: null, page: null,
     selectedId: null, tool: 'select',
     pen: { color: 'auto', width: 3, hlColor: '#ffe14d', hlWidth: 18 },
-    theme: 'light', author: '', classMode: false, revealed: {}, zoom: 1, saveState: 'saved',
+    theme: 'light', author: '', classMode: false, revealed: {}, zoom: 1, view: { x: 120, y: 90, z: 1 }, saveState: 'saved',
     past: [], future: [], syncTick: 0,
 
     async init() {
@@ -129,6 +136,7 @@ export const useApp = create<State>((set, get) => {
         if (p && !p.deleted && p.updatedAt > (get().page?.updatedAt ?? 0)) set({ page: p })
       }
     },
+    setViewer: v => set({ viewer: v }),
     externalPage(p) { set({ page: p, pageId: p.id, past: [], future: [], selectedId: null }) },
 
     async addSubject(name) {
@@ -187,18 +195,20 @@ export const useApp = create<State>((set, get) => {
       if (!n) return
       const pid = pageId || n.pageIds[0]
       const p = await dbGet<Page>('pages', pid)
-      set({ noteId: id, pageId: pid, page: p || newPage(id), past: [], future: [], selectedId: null })
+      set({ noteId: id, pageId: pid, page: p || newPage(id), past: [], future: [], selectedId: null, view: viewMem[pid] || { x: 120, y: 90, z: 1 } })
       metaSet('lastNote', id)
     },
     async openPage(id) {
       await flush()
       const p = await dbGet<Page>('pages', id)
-      if (p) set({ pageId: id, page: p, past: [], future: [], selectedId: null })
+      if (p) set({ pageId: id, page: p, past: [], future: [], selectedId: null, view: viewMem[id] || { x: 120, y: 90, z: 1 } })
     },
     async addPage() {
       await flush()
       const n = get().notes.find(x => x.id === get().noteId)!
-      const p = newPage(n.id); p.background = get().page?.background || 'plain'
+      const cur = get().page
+      const p = newPage(n.id); p.background = cur?.background || 'plain'
+      if (cur) { p.size = cur.size || 'continua'; p.width = cur.width ?? 1100; p.height = cur.height }
       await dbPut('pages', p)
       const r = { ...n, pageIds: [...n.pageIds, p.id], updatedAt: now() }
       set({ notes: get().notes.map(x => x.id === n.id ? r : x), pageId: p.id, page: p, past: [], future: [] })
@@ -263,6 +273,15 @@ export const useApp = create<State>((set, get) => {
     setAuthor(a) { localStorage.setItem('author', a); set({ author: a }) },
     setClassMode(on) { set({ classMode: on, revealed: {}, tool: on ? get().tool : 'select' }) },
     reveal: (id, n) => set({ revealed: { ...get().revealed, [id]: n } }),
-    setZoom: z => set({ zoom: Math.min(2, Math.max(0.3, z)) }),
+    setZoom: z => set({ zoom: Math.min(2.5, Math.max(0.25, z)) }),
+    setView(v) {
+      const nv = { ...get().view, ...v }; nv.z = Math.min(4, Math.max(0.1, nv.z))
+      if (get().pageId) viewMem[get().pageId!] = nv
+      set({ view: nv })
+    },
+    setPageSize(size) {
+      const d = PAGE_SIZES[size]
+      commit(p => ({ ...p, size, width: d.w, height: size === 'continua' ? Math.max(d.h, p.height) : d.h }))
+    },
   }
 })

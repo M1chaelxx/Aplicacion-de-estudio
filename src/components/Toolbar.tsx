@@ -1,7 +1,8 @@
 import { useState, ReactNode } from 'react'
 import { useApp, Tool } from '../store/useApp'
-import { Background } from '../types'
+import { Background, PAGE_SIZES, PageSize, isInf } from '../types'
 import { insertBlock } from '../lib/insert'
+import { enterClass } from '../lib/classmode'
 
 const COLORS = ['auto', '#d92d3a', '#2f6fed', '#1f9d55', '#e08a00', '#8e4ec6']
 const BGS: [Background, string][] = [['plain', 'Liso'], ['grid', 'Cuadriculado'], ['lines', 'Rayado'], ['axes', 'Ejes cartesianos']]
@@ -23,6 +24,13 @@ export default function Toolbar({ onFigures, onExport, onSettings, onShare, onTo
   const note = s.notes.find(n => n.id === s.noteId)
   const T = (t: Tool, icon: string, title: string) => <button className={'btn icon' + (s.tool === t ? ' on' : '')} title={title} onClick={() => s.setTool(t)}>{icon}</button>
   const pen = s.tool === 'hl'
+  const inf = !!s.page && isInf(s.page)
+  const zoomVal = inf ? s.view.z : s.zoom
+  const zoomBy = (r: number) => {
+    if (!inf) return s.setZoom(s.zoom * r)
+    const el = document.querySelector('.workspace')!, cx = el.clientWidth / 2, cy = el.clientHeight / 2, v = s.view, nz = Math.min(4, Math.max(0.1, v.z * r))
+    s.setView({ z: nz, x: cx - (cx - v.x) / v.z * nz, y: cy - (cy - v.y) / v.z * nz })
+  }
   return (
     <div className="topbar">
       <button className="btn icon" title="Mostrar/ocultar materias" onClick={onToggleSide}>☰</button>
@@ -57,9 +65,13 @@ export default function Toolbar({ onFigures, onExport, onSettings, onShare, onTo
         </>}</Menu>
         <button className="btn" onClick={onFigures} title="Vectores, plano inclinado, DCL, resortes…">🔺 Figuras de física</button>
         <Menu label="▦ Fondo">{() => BGS.map(([k, n]) => <button key={k} onClick={() => s.setBackground(k)}>{s.page?.background === k ? '✓ ' : ''}{n}</button>)}</Menu>
-        <button className="btn icon" title="Alejar" onClick={() => s.setZoom(s.zoom - 0.1)}>−</button>
-        <span className="status" style={{ minWidth: 36, textAlign: 'center' }}>{Math.round(s.zoom * 100)}%</span>
-        <button className="btn icon" title="Acercar" onClick={() => s.setZoom(s.zoom + 0.1)}>＋</button>
+        <Menu label="📄 Hoja">{() => <>
+          {(Object.keys(PAGE_SIZES) as PageSize[]).map(k => <button key={k} onClick={() => s.setPageSize(k)}>{(s.page?.size ?? 'continua') === k ? '✓ ' : ''}{PAGE_SIZES[k].name}</button>)}
+        </>}</Menu>
+        <button className="btn icon" title="Alejar" onClick={() => zoomBy(1 / 1.15)}>−</button>
+        <span className="status" style={{ minWidth: 36, textAlign: 'center' }}>{Math.round(zoomVal * 100)}%</span>
+        <button className="btn icon" title="Acercar" onClick={() => zoomBy(1.15)}>＋</button>
+        {inf && <button className="btn icon" title="Volver al inicio de la pizarra" onClick={() => s.setView({ x: 120, y: 90, z: 1 })}>⌖</button>}
       </>}
       <span className="spacer" />
       {note && <>
@@ -69,7 +81,7 @@ export default function Toolbar({ onFigures, onExport, onSettings, onShare, onTo
           <button onClick={() => onExport('png')}>PNG de esta página</button>
         </>}</Menu>
         <button className="btn" title="Enlace de solo lectura" onClick={onShare}>🔗 Compartir</button>
-        <button className="btn" title="Pantalla completa, láser, paso a paso (C)" onClick={() => s.setClassMode(true)}>🎓 Modo clase</button>
+        <button className="btn" title="Pantalla completa, láser, paso a paso (C)" onClick={() => enterClass()}>🎓 Modo clase</button>
       </>}
       <button className="btn icon" title={s.theme === 'dark' ? 'Modo claro' : 'Modo oscuro'} onClick={() => s.setTheme(s.theme === 'dark' ? 'light' : 'dark')}>{s.theme === 'dark' ? '☀️' : '🌙'}</button>
       <button className="btn icon" title="Ajustes, autoría, sincronización y copia de seguridad" onClick={onSettings}>⚙️</button>

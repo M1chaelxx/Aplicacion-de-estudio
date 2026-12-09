@@ -1,4 +1,5 @@
 import { useApp } from '../store/useApp'
+import { insertPos } from '../lib/insert'
 import { FIGURES } from '../lib/figures'
 import { drawShape } from './blocks/ShapeFigure'
 import { Arrow } from './blocks/PhysicsBlock'
@@ -16,8 +17,7 @@ export default function FiguresPalette({ onClose }: { onClose(): void }) {
   const insert = (id: string) => {
     const f = FIGURES.find(x => x.id === id)!
     const st = useApp.getState()
-    const y = (document.querySelector('.workspace')?.scrollTop || 0) / st.zoom
-    st.addBlock({ type: f.kind === 'shape' && false ? 'draw' : 'physics', x: 60, y: Math.max(20, Math.round(y / 10) * 10 + 40), w: f.w, h: f.h, data: { ...structuredClone(f.data), kind: f.kind } })
+    st.addBlock({ type: 'physics', ...insertPos(), w: f.w, h: f.h, data: { ...structuredClone(f.data), kind: f.kind } })
     onClose()
   }
   return (

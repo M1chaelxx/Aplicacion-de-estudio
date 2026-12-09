@@ -3,7 +3,7 @@ export type BlockType = 'text' | 'formula' | 'graph' | 'physics' | 'image' | 'dr
 
 export interface Subject { id: string; name: string; color: string; order: number; updatedAt: number; deleted?: boolean }
 export interface Unit { id: string; subjectId: string; name: string; order: number; updatedAt: number; deleted?: boolean }
-export interface Note { id: string; unitId: string; title: string; author?: string; pageIds: string[]; updatedAt: number; deleted?: boolean }
+export interface Note { id: string; unitId: string; title: string; author?: string; shareToken?: string; pageIds: string[]; updatedAt: number; deleted?: boolean }
 
 /** Trazo: pts = [x,y,presión, x,y,presión, ...] en coordenadas de la hoja. */
 export interface Stroke {
@@ -22,10 +22,25 @@ export interface Block {
   data: any
 }
 
+export type PageSize = 'continua' | 'a4' | 'a4l' | 'a5' | 'carta' | 'wide' | 'cuadrada' | 'infinita'
+export const PAGE_SIZES: Record<PageSize, { name: string; w: number; h: number }> = {
+  continua: { name: 'Hoja continua (crece hacia abajo)', w: 1100, h: 1500 },
+  a4: { name: 'A4 vertical', w: 1100, h: 1556 },
+  a4l: { name: 'A4 horizontal', w: 1556, h: 1100 },
+  a5: { name: 'A5 vertical', w: 780, h: 1100 },
+  carta: { name: 'Carta (Letter) vertical', w: 1100, h: 1424 },
+  wide: { name: 'Pantalla / pizarra 16:9', w: 1600, h: 900 },
+  cuadrada: { name: 'Cuadrada', w: 1100, h: 1100 },
+  infinita: { name: 'Pizarra infinita', w: 1100, h: 1500 },
+}
+export interface View { x: number; y: number; z: number }
+
 export interface Page {
   id: string
   noteId: string
   background: Background
+  size?: PageSize          // por defecto 'continua'
+  width?: number           // por defecto 1100
   height: number
   blocks: Block[]
   ink: Stroke[]
@@ -37,4 +52,6 @@ export interface Page {
 export interface ImageRec { id: string; src: string; updatedAt: number }
 
 export const PAGE_W = 1100
+export const pageW = (p: { width?: number }) => p.width ?? PAGE_W
+export const isInf = (p: { size?: string }) => p.size === 'infinita'
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4)

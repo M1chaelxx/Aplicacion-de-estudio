@@ -66,10 +66,10 @@ input[type=range] { accent-color: var(--accent); }
 .sheet { position: absolute; left: 0; top: 0; transform-origin: 0 0; background-color: var(--sheet); box-shadow: var(--shadow); color: var(--text); overflow: hidden; }
 .bg-grid { background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 28px 28px; }
 .bg-lines { background-image: linear-gradient(var(--grid2) 1px, transparent 1px); background-size: 100% 34px; background-position: 0 33px; }
-.bg-axes { background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 28px 28px; background-position: 550px 0; }
+.bg-axes { background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 28px 28px; background-position: var(--ax, 550px) var(--ay, 560px); }
 .axes-lines { position: absolute; inset: 0; pointer-events: none; }
-.axes-lines::before { content: ''; position: absolute; left: 550px; top: 0; bottom: 0; width: 2px; background: var(--text); opacity: .7; }
-.axes-lines::after { content: ''; position: absolute; top: 560px; left: 0; right: 0; height: 2px; background: var(--text); opacity: .7; }
+.axes-lines::before { content: ''; position: absolute; left: var(--ax, 550px); top: 0; bottom: 0; width: 2px; background: var(--text); opacity: .7; }
+.axes-lines::after { content: ''; position: absolute; top: var(--ay, 560px); left: 0; right: 0; height: 2px; background: var(--text); opacity: .7; }
 .grow { margin: 14px auto 60px; display: block; }
 
 .block { position: absolute; }
@@ -133,7 +133,7 @@ input[type=range] { accent-color: var(--accent); }
 .table-wrap { max-height: 40%; overflow: auto; background: var(--panel); border-top: 1px solid var(--line); }
 .fn-row { display: flex; gap: 4px; align-items: center; }
 .fn-row input[type=color] { width: 28px; height: 28px; padding: 0; border: 0; background: none; }
-.phys { display: flex; height: 100%; background: transparent; }
+.phys { display: flex; height: 100%; background: var(--sheet); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .phys svg { flex: 1; min-width: 0; height: 100%; touch-action: none; }
 .phys .panel-side { background: var(--panel); border-radius: 0 6px 6px 0; }
 
@@ -154,3 +154,16 @@ input[type=range] { accent-color: var(--accent); }
 .exporting .bhandle, .exporting .rz, .exporting .fmtbar { display: none !important; }
 .credit { position: absolute; bottom: 8px; right: 14px; font-size: 12px; color: var(--muted); pointer-events: none; }
 @media (max-width: 800px) { .app { grid-template-columns: 0 1fr; } .sidebar { position: fixed; z-index: 70; width: 290px; top: 0; bottom: 0; left: 0; } }
+
+.workspace.inf { overflow: hidden; padding: 0; touch-action: none; background-color: var(--sheet); cursor: grab; }
+.workspace.inf .block { cursor: auto; }
+.world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+.axis-h, .axis-v { position: absolute; background: var(--text); opacity: .6; pointer-events: none; }
+.axis-h { left: 0; right: 0; height: 2px; } .axis-v { top: 0; bottom: 0; width: 2px; }
+.inf-hint { position: absolute; left: 12px; bottom: 10px; font-size: 12px; color: var(--muted); pointer-events: none; background: color-mix(in srgb, var(--panel) 85%, transparent); padding: 3px 8px; border-radius: 8px; }
+
+.fpal { display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: 14px; border-top: 1px solid var(--line); padding-top: 6px; }
+.fpal-g { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
+.fpal-g > span { font-size: 11px; color: var(--muted); text-transform: uppercase; margin-right: 2px; }
+.fpal button { min-width: 34px; min-height: 32px; padding: 2px 6px; border: 1px solid var(--line); background: var(--panel2); border-radius: 6px; font-size: 15px; }
+.fpal button:hover { border-color: var(--accent); background: var(--accent-soft); }

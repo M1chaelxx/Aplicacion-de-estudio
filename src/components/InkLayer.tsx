@@ -1,15 +1,21 @@
 import { useEffect, useRef } from 'react'
 import { useApp } from '../store/useApp'
-import { PAGE_W, Stroke, uid, Page } from '../types'
+import { Stroke, uid, Page } from '../types'
+import { makeTouchTracker, applyGesture, capture } from '../lib/gesture'
 import { strokeOutline, outlineToPath2D, simplify, hitStroke } from '../lib/ink'
 
 const pathCache = new WeakMap<Stroke, Path2D>()
 const getPath = (s: Stroke) => { let p = pathCache.get(s); if (!p) { p = outlineToPath2D(strokeOutline(s)); pathCache.set(s, p) } return p }
 const inkColor = () => getComputedStyle(document.documentElement).getPropertyValue('--ink').trim() || '#000'
 
-function paint(ctx: CanvasRenderingContext2D, page: Page, hidden: Set<string>, dpr: number) {
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  ctx.clearRect(0, 0, PAGE_W, page.height)
+export interface Cam { ox: number; oy: number; z: number; w: number; h: number }
+const setCam = (ctx: CanvasRenderingContext2D, cam: Cam, dpr: number) => {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+  ctx.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, dpr * cam.ox, dpr * cam.oy)
+}
+
+function paint(ctx: CanvasRenderingContext2D, page: Page, hidden: Set<string>, dpr: number, cam: Cam) {
+  setCam(ctx, cam, dpr)
   const auto = inkColor()
   for (const s of page.ink) {
     if (hidden.has(s.id)) continue
@@ -24,32 +30,32 @@ function paint(ctx: CanvasRenderingContext2D, page: Page, hidden: Set<string>, d
   }
 }
 
-export default function InkLayer({ page, zoom, readOnly, scale = 1 }: { page: Page; zoom: number; readOnly?: boolean; scale?: number }) {
+export default function InkLayer({ page, zoom, cam, readOnly, scale = 1, infinite }: { page: Page; zoom: number; cam: Cam; readOnly?: boolean; scale?: number; infinite?: boolean }) {
+  const camRef = useRef(cam); camRef.current = cam
   const base = useRef<HTMLCanvasElement>(null)
   const live = useRef<HTMLCanvasElement>(null)
   const tool = useApp(s => s.tool)
   const theme = useApp(s => s.theme)
   const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1)) * scale
   const erased = useRef(new Set<string>())
-  const cur = useRef<{ pts: number[]; blockId?: string; ox: number; oy: number; id: number; kind: 'draw' | 'erase' | 'laser' | 'pan' } | null>(null)
+  const cur = useRef<{ pts: number[]; blockId?: string; ox: number; oy: number; id: number; kind: 'draw' | 'erase' | 'laser' } | null>(null)
   const penSeen = useRef(0)
   const trail = useRef<{ x: number; y: number; t: number }[]>([])
   const raf = useRef(0)
-  const panLast = useRef<{ x: number; y: number } | null>(null)
 
   useEffect(() => {
-    const c = base.current!; c.width = PAGE_W * dpr; c.height = page.height * dpr
-    paint(c.getContext('2d')!, page, erased.current, dpr)
-  }, [page.ink, page.blocks, page.height, theme, dpr])
-  useEffect(() => { const l = live.current!; l.width = PAGE_W * dpr; l.height = page.height * dpr }, [page.height, dpr])
+    const c = base.current!; c.width = Math.max(1, Math.round(cam.w * dpr)); c.height = Math.max(1, Math.round(cam.h * dpr))
+    paint(c.getContext('2d')!, page, erased.current, dpr, cam)
+  }, [page.ink, page.blocks, cam.w, cam.h, cam.ox, cam.oy, cam.z, theme, dpr])
+  useEffect(() => { const l = live.current!; l.width = Math.max(1, Math.round(cam.w * dpr)); l.height = Math.max(1, Math.round(cam.h * dpr)) }, [cam.w, cam.h, dpr])
 
   const pos = (e: PointerEvent | React.PointerEvent) => {
-    const r = live.current!.getBoundingClientRect()
-    return { x: (e.clientX - r.left) / zoom, y: (e.clientY - r.top) / zoom }
+    const r = live.current!.getBoundingClientRect(), c = camRef.current
+    return { x: ((e.clientX - r.left) / zoom - c.ox) / c.z, y: ((e.clientY - r.top) / zoom - c.oy) / c.z }
   }
   const drawLive = () => {
     const l = live.current!, ctx = l.getContext('2d')!
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, PAGE_W, page.height)
+    setCam(ctx, camRef.current, dpr)
     const st = useApp.getState(), cc = cur.current
     if (cc?.kind === 'draw') {
       const hl = st.tool === 'hl'
@@ -80,7 +86,13 @@ export default function InkLayer({ page, zoom, readOnly, scale = 1 }: { page: Pa
       const blk = s.blockId ? page.blocks.find(b => b.id === s.blockId) : null
       if (hitStroke(s, x, y, 8, blk?.x || 0, blk?.y || 0)) { erased.current.add(s.id); changed = true }
     }
-    if (changed) paint(base.current!.getContext('2d')!, page, erased.current, dpr)
+    if (changed) paint(base.current!.getContext('2d')!, page, erased.current, dpr, camRef.current)
+  }
+
+  const touches = useRef(makeTouchTracker())
+  const gesture = (e: React.PointerEvent) => {
+    const g = touches.current.move(e.pointerId, e.clientX, e.clientY)
+    applyGesture({ infinite: !!infinite, rect: live.current!.getBoundingClientRect(), scroller: live.current!.closest('.workspace') as HTMLElement, ...g })
   }
 
   const down = (e: React.PointerEvent) => {
@@ -89,13 +101,16 @@ export default function InkLayer({ page, zoom, readOnly, scale = 1 }: { page: Pa
     if (e.pointerType === 'touch') {
       // rechazo de palma: si se usó lápiz hace poco, se ignora el toque; si no, un dedo desplaza la hoja
       if (performance.now() - penSeen.current < 1500) return
-      cur.current = { pts: [], ox: 0, oy: 0, id: e.pointerId, kind: 'pan' }
-      panLast.current = { x: e.clientX, y: e.clientY }
-      ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); return
+      touches.current.add(e.pointerId, e.clientX, e.clientY)
+      ;capture((e.currentTarget as HTMLElement), e.pointerId); return
+    }
+    if (e.pointerType === 'mouse' && (e.button === 1 || e.button === 2)) {   // botón medio/derecho: mover la hoja
+      touches.current.add(e.pointerId, e.clientX, e.clientY)
+      ;capture((e.currentTarget as HTMLElement), e.pointerId); return
     }
     if (e.pointerType === 'mouse' && e.button !== 0) return
     if (e.pointerType === 'pen') penSeen.current = performance.now()
-    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    ;capture((e.currentTarget as HTMLElement), e.pointerId)
     const { x, y } = pos(e)
     const eraserBtn = e.pointerType === 'pen' && (e.buttons & 32) !== 0
     let kind: 'draw' | 'erase' | 'laser' = st.tool === 'eraser' || eraserBtn ? 'erase' : st.tool === 'laser' ? 'laser' : 'draw'
@@ -114,6 +129,7 @@ export default function InkLayer({ page, zoom, readOnly, scale = 1 }: { page: Pa
   }
   const moveH = (e: React.PointerEvent) => {
     if (readOnly) return
+    if (touches.current.has(e.pointerId)) { gesture(e); return }
     const st = useApp.getState()
     const c = cur.current
     if (!c) {
@@ -121,11 +137,6 @@ export default function InkLayer({ page, zoom, readOnly, scale = 1 }: { page: Pa
       return
     }
     if (c.id !== e.pointerId) return
-    if (c.kind === 'pan') {
-      const sc = (e.currentTarget as HTMLElement).closest('.workspace') as HTMLElement
-      sc.scrollTop -= e.clientY - panLast.current!.y; sc.scrollLeft -= e.clientX - panLast.current!.x
-      panLast.current = { x: e.clientX, y: e.clientY }; return
-    }
     const evs = (e.nativeEvent as PointerEvent).getCoalescedEvents?.() || [e.nativeEvent as PointerEvent]
     for (const ev of evs.length ? evs : [e.nativeEvent as PointerEvent]) {
       const { x, y } = pos(ev)
@@ -138,6 +149,7 @@ export default function InkLayer({ page, zoom, readOnly, scale = 1 }: { page: Pa
     cancelAnimationFrame(raf.current); drawLive()
   }
   const up = (e: React.PointerEvent) => {
+    touches.current.remove(e.pointerId)
     const c = cur.current
     if (!c || c.id !== e.pointerId) return
     cur.current = null
@@ -158,8 +170,8 @@ export default function InkLayer({ page, zoom, readOnly, scale = 1 }: { page: Pa
 
   const cls = tool === 'select' || readOnly ? 'off' : tool === 'eraser' ? 'eraser' : tool === 'laser' ? 'laser' : 'pen'
   return <>
-    <canvas ref={base} className="ink-base" style={{ width: PAGE_W, height: page.height }} />
-    <canvas ref={live} className={'ink-live ' + cls} style={{ width: PAGE_W, height: page.height }}
+    <canvas ref={base} className="ink-base" style={{ width: cam.w, height: cam.h }} />
+    <canvas ref={live} className={'ink-live ' + cls} style={{ width: cam.w, height: cam.h }}
       onPointerDown={down} onPointerMove={moveH} onPointerUp={up} onPointerCancel={up} onContextMenu={e => e.preventDefault()} />
   </>
 }

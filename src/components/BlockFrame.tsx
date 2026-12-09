@@ -1,11 +1,12 @@
+import { capture } from '../lib/gesture'
 import { useRef, useState, ReactNode } from 'react'
 import { Block } from '../types'
 import { useApp } from '../store/useApp'
 
-interface Props { block: Block; readOnly: boolean; zoom: number; free?: boolean; dragBody?: boolean; children: ReactNode; extraButtons?: ReactNode }
+interface Props { block: Block; readOnly: boolean; zoom: number; infinite?: boolean; free?: boolean; dragBody?: boolean; children: ReactNode; extraButtons?: ReactNode }
 const snap = (n: number) => Math.round(n / 10) * 10
 
-export default function BlockFrame({ block, readOnly, zoom, free, dragBody, children, extraButtons }: Props) {
+export default function BlockFrame({ block, readOnly, zoom, infinite, free, dragBody, children, extraButtons }: Props) {
   const sel = useApp(s => s.selectedId === block.id)
   const tool = useApp(s => s.tool)
   const { select, updateBlock, deleteBlock, duplicateBlock, bringToFront } = useApp.getState()
@@ -16,7 +17,7 @@ export default function BlockFrame({ block, readOnly, zoom, free, dragBody, chil
   const start = (mode: string) => (e: React.PointerEvent) => {
     if (readOnly || e.button > 0 && e.pointerType === 'mouse') return
     e.stopPropagation(); e.preventDefault()
-    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    ;capture((e.currentTarget as HTMLElement), e.pointerId)
     drag.current = { mode, sx: e.clientX, sy: e.clientY, b: block }
     select(block.id); bringToFront(block.id)
   }
@@ -27,7 +28,7 @@ export default function BlockFrame({ block, readOnly, zoom, free, dragBody, chil
     if (d.mode === 'move') { x += dx; y += dy }
     if (d.mode.includes('e')) w = Math.max(60, w + dx)
     if (d.mode.includes('s')) h = Math.max(40, h + dy)
-    setLive({ x: snap(x), y: snap(Math.max(0, y)), w: snap(w), h: snap(h) })
+    setLive({ x: snap(x), y: snap(infinite ? y : Math.max(0, y)), w: snap(w), h: snap(h) })
   }
   const end = () => {
     const d = drag.current; drag.current = null
