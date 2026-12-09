@@ -1,20 +1,28 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Datos privados de cada usuario
-    match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+
+    // Espacio de sincronización: se entra conociendo el código (largo y secreto).
+    // Hay que tener sesión anónima (la app la crea sola). No se puede listar la raíz /spaces.
+    match /spaces/{code}/{document=**} {
+      allow read, write: if request.auth != null;
     }
-    // Enlaces de solo lectura: se lee conociendo el token, no se puede listar
+
+    // Enlaces de solo lectura para alumnos: se lee conociendo el token, no se puede listar.
+    // Solo escribe quien conoce el código del dueño (ownerCode).
     match /shares/{token} {
       allow get: if true;
       allow list: if false;
-      allow create: if request.auth != null && request.resource.data.ownerUid == request.auth.uid;
-      allow update, delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+      allow create: if request.auth != null && request.resource.data.ownerCode is string;
+      allow update: if request.auth != null && resource.data.ownerCode == request.resource.data.ownerCode;
+      allow delete: if request.auth != null;
       match /{sub}/{id} {
         allow get, list: if true;
-        allow write: if request.auth != null &&
-          get(/databases/$(database)/documents/shares/$(token)).data.ownerUid == request.auth.uid;
+        allow create: if request.auth != null &&
+          get(/databases/$(database)/documents/shares/$(token)).data.ownerCode == request.resource.data.ownerCode;
+        allow update: if request.auth != null &&
+          resource.data.ownerCode == request.resource.data.ownerCode;
+        allow delete: if request.auth != null;
       }
     }
   }

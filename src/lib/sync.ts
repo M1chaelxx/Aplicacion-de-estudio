@@ -5,8 +5,8 @@ import { cacheImage } from '../components/blocks/ImageBlock'
 import { useApp } from '../store/useApp'
 import type { Page, Subject, Unit, Note, ImageRec, Stroke } from '../types'
 
-export type SyncStatus = 'checking' | 'noconfig' | 'signedout' | 'idle' | 'syncing' | 'offline' | 'error'
-export interface SyncInfo { status: SyncStatus; user?: { uid: string; email: string; name: string }; msg?: string; pending: number }
+export type SyncStatus = 'checking' | 'noconfig' | 'nocode' | 'idle' | 'syncing' | 'offline' | 'error'
+export interface SyncInfo { status: SyncStatus; code?: string; msg?: string; pending: number }
 
 let info: SyncInfo = { status: 'checking', pending: 0 }
 const listeners = new Set<(i: SyncInfo) => void>()
@@ -32,11 +32,17 @@ export async function decodePage(d: any): Promise<Page> {
 }
 const clean = (o: any) => JSON.parse(JSON.stringify(o))
 
-let timer: any = null, running = false, unsub: (() => void)[] = [], uidNow = ''
+let timer: any = null, running = false, unsub: (() => void)[] = []
+
+const CODE_KEY = 'syncCode'
+export const normCode = (c: string) => c.toLowerCase().replace(/[^a-z0-9]/g, '')
+export const fmtCode = (c: string) => c.match(/.{1,5}/g)?.join('-') ?? c
+export const getCode = () => localStorage.getItem(CODE_KEY) || ''
+export const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(20)), b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('')
 
 async function pushAll() {
-  const fb = await getFb(); const u = fb?.auth.currentUser
-  if (!fb || !u) return
+  const fb = await getFb(); const code = getCode()
+  if (!fb || !fb.auth.currentUser || !code) return
   if (!navigator.onLine) { set({ status: 'offline' }); return }
   if (running) return
   running = true
@@ -52,12 +58,12 @@ async function pushAll() {
       let data: any
       if (col === 'pages') { const e = await encodePage(rec); data = e.doc; if (e.tooBig) set({ msg: 'Una página es demasiado grande para la nube (más de 1 MiB); se guarda solo en este equipo.' }) }
       else data = clean(rec)
-      await Promise.race([setDoc(doc(fb.db, 'users', u.uid, col, id), data), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 20000))])
+      await Promise.race([setDoc(doc(fb.db, 'spaces', code, col, id), data), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 20000))])
       const again: any = await dbGet(col, id)
       if (again && again.updatedAt === rec.updatedAt) await dirtyClear(k)
       n--; set({ pending: n })
     }
-    set({ status: 'idle', pending: (await dirtyList()).length })
+    set({ status: 'idle', pending: (await dirtyList()).length, msg: undefined })
   } catch (e: any) {
     set({ status: navigator.onLine ? 'error' : 'offline', msg: e?.message })
   } finally { running = false }
@@ -68,12 +74,12 @@ export const schedulePush = () => { clearTimeout(timer); timer = setTimeout(push
 let reloadT: any = null
 const scheduleReload = () => { clearTimeout(reloadT); reloadT = setTimeout(() => useApp.getState().reloadFromDb(), 300) }
 
-async function startPull(uid: string) {
+async function startPull(code: string) {
   const fb = await getFb(); if (!fb) return
   const { collection, query, where, onSnapshot } = await import('firebase/firestore')
   for (const col of ['subjects', 'units', 'notes', 'pages', 'images'] as Col[]) {
-    const since = (await metaGet<number>(`pull:${uid}:${col}`)) ?? 0
-    const q = query(collection(fb.db, 'users', uid, col), where('updatedAt', '>', since))
+    const since = (await metaGet<number>(`pull:${code}:${col}`)) ?? 0
+    const q = query(collection(fb.db, 'spaces', code, col), where('updatedAt', '>', since))
     unsub.push(onSnapshot(q, async snap => {
       let maxT = since, changed = false
       for (const ch of snap.docChanges()) {
@@ -86,44 +92,42 @@ async function startPull(uid: string) {
         else { await dbPut(col, d, false); if (col === 'images') cacheImage((d as ImageRec).id, (d as ImageRec).src) }
         changed = true
       }
-      if (maxT > since) await metaSet(`pull:${uid}:${col}`, maxT)
+      if (maxT > since) await metaSet(`pull:${code}:${col}`, maxT)
       if (changed) scheduleReload()
     }, e => set({ status: 'error', msg: e.message })))
   }
 }
 
+/** (Re)inicia la sincronización con el código guardado en este equipo. */
+async function startFlow() {
+  unsub.forEach(f => f()); unsub = []
+  const code = getCode()
+  if (!code) { set({ status: 'nocode', code: '' }); return }
+  set({ status: 'syncing', code })
+  // primera vez en este equipo con este código: se sube todo lo local
+  if (!(await metaGet(`seeded:${code}`))) {
+    for (const col of ['subjects', 'units', 'notes', 'pages', 'images'] as Col[]) for (const r of await dbAll<{ id: string }>(col)) await dirtyMark(`${col}/${r.id}`)
+    await metaSet(`seeded:${code}`, true)
+  }
+  await startPull(code)
+  await pushAll()
+}
+
 export async function initSync() {
   const fb = await getFb()
   if (!fb) { set({ status: 'noconfig' }); return }
-  const { onAuthStateChanged, getRedirectResult } = await import('firebase/auth')
-  getRedirectResult(fb.auth).catch(() => { /* sin redirección pendiente */ })
-  onAuthStateChanged(fb.auth, async u => {
-    unsub.forEach(f => f()); unsub = []
-    if (!u) { uidNow = ''; set({ status: 'signedout', user: undefined }); return }
-    uidNow = u.uid
-    set({ status: 'syncing', user: { uid: u.uid, email: u.email || '', name: u.displayName || u.email || '' } })
-    // primera vez en este equipo con esta cuenta: se sube todo lo local
-    if (!(await metaGet(`seeded:${u.uid}`))) {
-      for (const col of ['subjects', 'units', 'notes', 'pages', 'images'] as Col[]) for (const r of await dbAll<{ id: string }>(col)) await dirtyMark(`${col}/${r.id}`)
-      await metaSet(`seeded:${u.uid}`, true)
-    }
-    await startPull(u.uid)
-    await pushAll()
-  })
-  window.addEventListener('online', () => { schedulePush(); if (uidNow) set({ status: 'idle' }) })
+  const { onAuthStateChanged, signInAnonymously } = await import('firebase/auth')
+  onAuthStateChanged(fb.auth, u => { if (u) startFlow() })
+  try { if (!fb.auth.currentUser) await signInAnonymously(fb.auth) }
+  catch (e: any) { set({ status: 'error', msg: e.code === 'auth/operation-not-allowed' || e.code === 'auth/admin-restricted-operation' ? 'Falta activar «Anónimo» en Firebase › Authentication › Sign-in method.' : e.message }) }
+  window.addEventListener('online', () => { schedulePush() })
   window.addEventListener('offline', () => set({ status: 'offline' }))
 }
 
-export async function signIn() {
-  const fb = await getFb(); if (!fb) return
-  const { GoogleAuthProvider, signInWithPopup, signInWithRedirect } = await import('firebase/auth')
-  const prov = new GoogleAuthProvider()
-  try { await signInWithPopup(fb.auth, prov) }
-  catch (e: any) {
-    if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'].includes(e.code)) await signInWithRedirect(fb.auth, prov)
-    else set({ status: 'error', msg: e.message })
-  }
+/** Vincula este equipo con un código (nuevo o ingresado). */
+export async function setSyncCode(code: string | null) {
+  if (code) localStorage.setItem(CODE_KEY, normCode(code)); else localStorage.removeItem(CODE_KEY)
+  await startFlow()
 }
-export async function signOutUser() { const fb = await getFb(); if (fb) { const { signOut } = await import('firebase/auth'); await signOut(fb.auth) } }
 export const syncNow = () => pushAll()
 export type { Subject, Unit, Note }

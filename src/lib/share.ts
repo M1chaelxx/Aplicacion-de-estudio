@@ -1,4 +1,5 @@
 import { getFb } from './firebase'
+import { getCode } from './sync'
 import { encodePage, decodePage } from './sync'
 import { dbGet, dbPut } from './db'
 import type { Note, Page, ImageRec } from '../types'
@@ -8,19 +9,19 @@ const token = () => Array.from(crypto.getRandomValues(new Uint8Array(15)), b => 
 export const shareUrl = (t: string) => `${location.origin}/#/s/${t}`
 
 export async function publishShare(note: Note, author: string): Promise<string> {
-  const fb = await getFb(); const u = fb?.auth.currentUser
-  if (!fb || !u) throw new Error('Iniciá sesión con Google para compartir.')
+  const fb = await getFb(); const code = getCode()
+  if (!fb || !fb.auth.currentUser || !code) throw new Error('Primero vinculá la sincronización (Ajustes › Código de sincronización).')
   const { doc, setDoc, collection, getDocs, deleteDoc } = await import('firebase/firestore')
   const t = note.shareToken || token()
-  await setDoc(doc(fb.db, 'shares', t), { ownerUid: u.uid, title: note.title, author, pageIds: note.pageIds, updatedAt: Date.now() })
+  await setDoc(doc(fb.db, 'shares', t), { ownerCode: code, title: note.title, author, pageIds: note.pageIds, updatedAt: Date.now() })
   // páginas
   const imgIds = new Set<string>()
   for (const pid of note.pageIds) {
     const p = await dbGet<Page>('pages', pid); if (!p) continue
     p.blocks.forEach(b => { if (b.type === 'image' && b.data?.imgId) imgIds.add(b.data.imgId) })
-    await setDoc(doc(fb.db, 'shares', t, 'pages', pid), (await encodePage(p)).doc)
+    await setDoc(doc(fb.db, 'shares', t, 'pages', pid), { ...(await encodePage(p)).doc, ownerCode: code })
   }
-  for (const id of imgIds) { const im = await dbGet<ImageRec>('images', id); if (im) await setDoc(doc(fb.db, 'shares', t, 'images', id), im) }
+  for (const id of imgIds) { const im = await dbGet<ImageRec>('images', id); if (im) await setDoc(doc(fb.db, 'shares', t, 'images', id), { ...im, ownerCode: code }) }
   // limpiar páginas que ya no están
   const old = await getDocs(collection(fb.db, 'shares', t, 'pages'))
   for (const d of old.docs) if (!note.pageIds.includes(d.id)) await deleteDoc(d.ref)

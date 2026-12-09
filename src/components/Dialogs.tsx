@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useApp } from '../store/useApp'
-import { getSync, onSync, SyncInfo, signIn, signOutUser, syncNow } from '../lib/sync'
+import { getSync, onSync, SyncInfo, syncNow, setSyncCode, newCode, fmtCode, normCode } from '../lib/sync'
 import { parseConfigText } from '../lib/firebase'
 import { exportBackup, importBackup } from '../lib/backup'
 import { runExport, ExportOpts } from '../lib/export'
@@ -15,7 +15,7 @@ const Modal = ({ title, onClose, children }: { title: string; onClose(): void; c
 
 export function SyncChip({ onClick }: { onClick(): void }) {
   const s = useSync()
-  const t: Record<string, string> = { checking: '', noconfig: '💾 Solo en este equipo', signedout: '☁ Iniciar sesión', idle: '☁ Sincronizado', syncing: '☁ Sincronizando…', offline: '📴 Sin conexión', error: '⚠ Error de sincronización' }
+  const t: Record<string, string> = { checking: '', noconfig: '💾 Solo en este equipo', nocode: '☁ Vincular equipos', idle: '☁ Sincronizado', syncing: '☁ Sincronizando…', offline: '📴 Sin conexión', error: '⚠ Error de sincronización' }
   if (!t[s.status]) return null
   return <button className="btn" style={{ minHeight: 28, padding: '2px 8px', fontSize: 13 }} onClick={onClick} title={s.msg || ''}>{t[s.status]}{s.pending ? ` (${s.pending})` : ''}</button>
 }
@@ -24,6 +24,7 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
   const st = useApp()
   const sync = useSync()
   const [cfg, setCfg] = useState('')
+  const [code, setCode] = useState('')
   const [msg, setMsg] = useState('')
   const KEYS: [string, string][] = [['V / P / H / E / L', 'Seleccionar / lápiz / resaltador / borrador / láser'], ['T / F / G', 'Insertar texto / fórmula / gráfico'], ['Ctrl+Z · Ctrl+Shift+Z', 'Deshacer / rehacer'], ['Supr', 'Eliminar bloque'], ['Ctrl+K', 'Buscar'], ['C', 'Modo clase'], ['Espacio / → / ←', 'Paso siguiente / anterior (modo clase)'], ['Esc', 'Salir de modo clase / deseleccionar'], ['Ctrl + rueda', 'Zoom'], ['Botón medio o derecho', 'Mover la hoja']]
   return (
@@ -35,14 +36,19 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
 
       <h3>Sincronización entre equipos</h3>
       {sync.status === 'noconfig' ? <>
-        <div className="status">Para usar la misma cuenta en la compu y la tablet hace falta Firebase (gratis). Pegá acá la configuración de tu app web de Firebase (o completá el archivo <code>firebase-config.json</code> de la carpeta que subís a Cloudflare, así queda para todos los equipos).</div>
+        <div className="status">Para usar los mismos apuntes en la compu y la tablet hace falta Firebase (gratis). Pegá acá la configuración de tu app web de Firebase (o completá el archivo <code>firebase-config.json</code> de la carpeta que subís a Cloudflare, así queda para todos los equipos).</div>
         <textarea rows={6} style={{ width: '100%' }} placeholder={'{ "apiKey": "...", "authDomain": "...", "projectId": "...", "appId": "..." }'} value={cfg} onChange={e => setCfg(e.target.value)} />
         <div className="row"><button className="btn primary" onClick={() => { const c = parseConfigText(cfg); if (!c) return setMsg('No pude leer la configuración. Pegá el bloque completo de Firebase.'); localStorage.setItem('firebaseConfig', JSON.stringify(c)); location.reload() }}>Guardar y reiniciar</button></div>
       </> : <>
-        <div className="row">
-          {sync.user ? <><span>✅ {sync.user.name}</span><button className="btn" onClick={syncNow}>Sincronizar ahora</button><button className="btn" onClick={signOutUser}>Cerrar sesión</button></>
-            : <button className="btn primary" onClick={signIn}>Iniciar sesión con Google</button>}
-        </div>
+        <div className="status">Sin cuentas ni contraseñas: un <b>código de sincronización</b>. Creá uno en este equipo y escribilo en el otro (una sola vez). Cualquiera que tenga el código puede ver y editar tus apuntes, así que guardalo como una contraseña.</div>
+        {sync.code ? <>
+          <div className="row"><b>Tu código:</b><input type="text" readOnly value={fmtCode(sync.code)} style={{ flex: 1, fontFamily: 'monospace' }} onFocus={e => e.target.select()} /><button className="btn" onClick={() => navigator.clipboard?.writeText(fmtCode(sync.code!))}>Copiar</button></div>
+          <div className="row"><button className="btn" onClick={syncNow}>Sincronizar ahora</button><button className="btn danger" onClick={() => confirm('¿Desvincular este equipo? Los apuntes siguen en este equipo y en la nube.') && setSyncCode(null)}>Desvincular</button></div>
+        </> : <>
+          <div className="row"><button className="btn primary" onClick={() => setSyncCode(newCode())}>Crear código nuevo (equipo principal)</button></div>
+          <div className="row"><input type="text" placeholder="…o escribí el código que ya tenés" value={code} onChange={e => setCode(e.target.value)} style={{ flex: 1, fontFamily: 'monospace' }} />
+            <button className="btn primary" disabled={normCode(code).length < 20} onClick={() => setSyncCode(code)}>Vincular</button></div>
+        </>}
         <div className="status">Estado: {sync.status}{sync.pending ? ` · pendientes: ${sync.pending}` : ''}{sync.msg ? ` · ${sync.msg}` : ''}</div>
         {localStorage.getItem('firebaseConfig') && <button className="btn" onClick={() => { localStorage.removeItem('firebaseConfig'); location.reload() }}>Quitar configuración guardada</button>}
       </>}
@@ -92,8 +98,8 @@ export function ShareDialog({ onClose }: { onClose(): void }) {
   return (
     <Modal title="🔗 Compartir en solo lectura" onClose={onClose}>
       {sync.status === 'noconfig' && <div className="status">Compartir requiere Firebase configurado (ver Ajustes).</div>}
-      {sync.status !== 'noconfig' && !sync.user && <div className="row"><span>Primero iniciá sesión.</span><button className="btn primary" onClick={signIn}>Iniciar sesión con Google</button></div>}
-      {sync.user && <>
+      {sync.status !== 'noconfig' && !sync.code && <div className="status">Primero vinculá la sincronización en ⚙️ Ajustes (código de sincronización).</div>}
+      {sync.code && <>
         <div className="status">Cualquiera que tenga el enlace puede ver (no editar) una copia de este apunte. Si seguís editando, usá «Actualizar» para publicar los cambios.</div>
         <div className="row">
           <button className="btn primary" disabled={busy} onClick={() => act(() => publishShare(note, note.author || st.author))}>{busy ? 'Publicando…' : url ? 'Actualizar copia compartida' : 'Crear enlace'}</button>
