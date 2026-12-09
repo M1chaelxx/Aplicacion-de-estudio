@@ -1,0 +1,43 @@
+import { useApp } from '../store/useApp'
+import { FIGURES } from '../lib/figures'
+import { drawShape } from './blocks/ShapeFigure'
+import { Arrow } from './blocks/PhysicsBlock'
+
+const thumbs: Record<string, React.ReactElement> = {
+  vector: <svg viewBox="0 0 160 70"><Arrow x1={30} y1={55} x2={110} y2={15} color="#2f6fed" w={3} /><Arrow x1={30} y1={55} x2={60} y2={10} color="#d92d3a" w={3} /><Arrow x1={30} y1={55} x2={125} y2={4} color="#8e4ec6" w={3} dash="4 3" /></svg>,
+  incline: <svg viewBox="0 0 160 70"><polygon points="15,62 145,62 145,14" fill="none" stroke="currentColor" strokeWidth="2.5" /><rect x="68" y="22" width="26" height="16" transform="rotate(-23 80 36)" fill="none" stroke="currentColor" strokeWidth="2" /><Arrow x1={80} y1={30} x2={80} y2={62} color="#d92d3a" w={2.5} /></svg>,
+  fbd: <svg viewBox="0 0 160 70"><rect x="62" y="24" width="36" height="22" fill="none" stroke="currentColor" strokeWidth="2" /><Arrow x1={80} y1={35} x2={80} y2={4} color="#1f9d55" w={2.5} /><Arrow x1={80} y1={35} x2={80} y2={68} color="#d92d3a" w={2.5} /><Arrow x1={80} y1={35} x2={140} y2={35} color="#2f6fed" w={2.5} /><Arrow x1={80} y1={35} x2={25} y2={35} color="#e08a00" w={2.5} /></svg>,
+  kin: <svg viewBox="0 0 160 70"><path d="M10,22 Q60,24 90,12 T150,2" fill="none" stroke="#2f6fed" strokeWidth="2.5" /><path d="M10,50 L150,36" fill="none" stroke="#d92d3a" strokeWidth="2.5" /><path d="M10,64 L150,64" fill="none" stroke="#1f9d55" strokeWidth="2.5" /><line x1="8" y1="1" x2="8" y2="69" stroke="currentColor" /></svg>,
+  polygon: <svg viewBox="0 0 160 70"><polygon points="30,60 130,60 30,8" fill="none" stroke="currentColor" strokeWidth="2.5" /><path d="M30,48 L42,48 L42,60" fill="none" stroke="#d92d3a" strokeWidth="2" /><text x="95" y="53" fontSize="12" fill="#d92d3a">37°</text></svg>,
+}
+
+export default function FiguresPalette({ onClose }: { onClose(): void }) {
+  const cats = [...new Set(FIGURES.map(f => f.cat))]
+  const insert = (id: string) => {
+    const f = FIGURES.find(x => x.id === id)!
+    const st = useApp.getState()
+    const y = (document.querySelector('.workspace')?.scrollTop || 0) / st.zoom
+    st.addBlock({ type: f.kind === 'shape' && false ? 'draw' : 'physics', x: 60, y: Math.max(20, Math.round(y / 10) * 10 + 40), w: f.w, h: f.h, data: { ...structuredClone(f.data), kind: f.kind } })
+    onClose()
+  }
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <div className="modal" onClick={e => e.stopPropagation()}>
+        <h2>🔺 Caja de figuras</h2>
+        <div className="status">Tocá una figura para insertarla en la hoja. Después podés moverla, cambiar su tamaño y editar sus valores con el botón ⚙.</div>
+        {cats.map(c => <div key={c}>
+          <div className="fighead">{c}</div>
+          <div className="figs">
+            {FIGURES.filter(f => f.cat === c).map(f => (
+              <button key={f.id} className="fig" onClick={() => insert(f.id)}>
+                {thumbs[f.id] || <svg viewBox="0 0 160 70" preserveAspectRatio="xMidYMid meet" style={{ color: 'var(--text)' }}>{drawShape(f.data.shape, 160, 70, { ...f.data, label: f.data.label })}</svg>}
+                {f.name}
+              </button>
+            ))}
+          </div>
+        </div>)}
+        <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn" onClick={onClose}>Cerrar</button></div>
+      </div>
+    </div>
+  )
+}

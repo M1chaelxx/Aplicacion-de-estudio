@@ -4,10 +4,13 @@ import Sidebar from './components/Sidebar'
 import Toolbar from './components/Toolbar'
 import PageView from './components/PageView'
 import { Page } from './types'
+import { insertBlock } from './lib/insert'
+import FiguresPalette from './components/FiguresPalette'
 
 export default function App() {
   const s = useApp()
   const [side, setSide] = useState(true)
+  const [figs, setFigs] = useState(false)
   useEffect(() => { s.init() }, [])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -22,6 +25,10 @@ export default function App() {
       if (typing || mod) return
       const k = e.key.toLowerCase()
       const map: Record<string, any> = { v: 'select', p: 'pen', h: 'hl', e: 'eraser', l: 'laser' }
+      if (k === 't') { e.preventDefault(); insertBlock('text'); return }
+      if (k === 'f') { e.preventDefault(); insertBlock('formula'); return }
+      if (k === 'g') { e.preventDefault(); insertBlock('graph'); return }
+      if (k === 'c') { st.setClassMode(true); return }
       if (map[k]) st.setTool(map[k])
       else if (e.key === 'Delete' || e.key === 'Backspace') { if (st.selectedId) { e.preventDefault(); st.deleteBlock(st.selectedId) } }
       else if (e.key === 'Escape') { st.select(null); if (st.classMode) st.setClassMode(false) }
@@ -33,7 +40,7 @@ export default function App() {
   return (
     <div className={'app' + (side ? '' : ' no-side') + (s.classMode ? ' class-mode' : '')}>
       <Sidebar />
-      <Toolbar onFigures={() => {}} onExport={() => {}} onSettings={() => {}} onShare={() => {}} onToggleSide={() => setSide(!side)} sync={null} />
+      <Toolbar onFigures={() => setFigs(true)} onExport={() => {}} onSettings={() => {}} onShare={() => {}} onToggleSide={() => setSide(!side)} sync={null} />
       <main className="main">
         {s.page ? <>
           <PageTabs />
@@ -43,6 +50,7 @@ export default function App() {
           <p>Creá una materia en el panel izquierdo, agregale una unidad y un apunte para empezar.</p>
         </div>}
       </main>
+      {figs && <FiguresPalette onClose={() => setFigs(false)} />}
     </div>
   )
 }

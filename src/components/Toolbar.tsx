@@ -1,6 +1,7 @@
 import { useState, ReactNode } from 'react'
 import { useApp, Tool } from '../store/useApp'
 import { Background } from '../types'
+import { insertBlock } from '../lib/insert'
 
 const COLORS = ['auto', '#d92d3a', '#2f6fed', '#1f9d55', '#e08a00', '#8e4ec6']
 const BGS: [Background, string][] = [['plain', 'Liso'], ['grid', 'Cuadriculado'], ['lines', 'Rayado'], ['axes', 'Ejes cartesianos']]
@@ -22,10 +23,6 @@ export default function Toolbar({ onFigures, onExport, onSettings, onShare, onTo
   const note = s.notes.find(n => n.id === s.noteId)
   const T = (t: Tool, icon: string, title: string) => <button className={'btn icon' + (s.tool === t ? ' on' : '')} title={title} onClick={() => s.setTool(t)}>{icon}</button>
   const pen = s.tool === 'hl'
-  const add = (type: any, w: number, h: number, data: any) => {
-    const y = document.querySelector('.workspace')!.scrollTop / s.zoom
-    s.addBlock({ type, x: 60, y: Math.max(20, Math.round(y / 10) * 10 + 40), w, h, data })
-  }
   return (
     <div className="topbar">
       <button className="btn icon" title="Mostrar/ocultar materias" onClick={onToggleSide}>☰</button>
@@ -52,11 +49,11 @@ export default function Toolbar({ onFigures, onExport, onSettings, onShare, onTo
         <button className="btn icon" title="Rehacer (Ctrl+Shift+Z)" disabled={!s.future.length} onClick={s.redo}>↷</button>
         <span className="sep" />
         <Menu label="＋ Insertar">{() => <>
-          <button onClick={() => add('text', 520, 100, { html: '<p></p>' })}>🅣 Texto (T)</button>
-          <button onClick={() => add('formula', 520, 110, { lines: [''], fresh: true })}>∑ Fórmula (F)</button>
-          <button onClick={() => add('graph', 760, 460, undefined)}>📈 Gráfico de funciones (G)</button>
-          <button onClick={() => add('draw', 500, 300, {})}>✍ Zona de dibujo a mano</button>
-          <button onClick={() => add('image', 400, 300, {})}>🖼 Imagen</button>
+          <button onClick={() => insertBlock('text')}>🅣 Texto (T)</button>
+          <button onClick={() => insertBlock('formula')}>∑ Fórmula (F)</button>
+          <button onClick={() => insertBlock('graph')}>📈 Gráfico de funciones (G)</button>
+          <button onClick={() => insertBlock('draw')}>✍ Zona de dibujo a mano</button>
+          <button onClick={() => insertBlock('image')}>🖼 Imagen</button>
         </>}</Menu>
         <button className="btn" onClick={onFigures} title="Vectores, plano inclinado, DCL, resortes…">🔺 Figuras de física</button>
         <Menu label="▦ Fondo">{() => BGS.map(([k, n]) => <button key={k} onClick={() => s.setBackground(k)}>{s.page?.background === k ? '✓ ' : ''}{n}</button>)}</Menu>

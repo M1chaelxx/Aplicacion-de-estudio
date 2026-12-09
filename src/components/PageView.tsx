@@ -67,7 +67,8 @@ export default function PageView({ page, readOnly = false }: { page: Page; readO
           {page.background === 'axes' && <div className="axes-lines" />}
           {page.blocks.map(b => (
             <BlockFrame key={b.id} block={b} readOnly={readOnly} zoom={zoom} free={b.type === 'text' || b.type === 'draw'}
-              dragBody={b.type === 'image' || b.type === 'draw'}>
+              dragBody={b.type === 'image' || b.type === 'draw'}
+              extraButtons={(b.type === 'graph' || b.type === 'physics') ? <button title="Opciones y valores" className={b.data?.open ? 'on' : ''} onClick={() => useApp.getState().updateBlockData(b.id, { open: !b.data?.open }, false)}>⚙</button> : undefined}>
               <BlockContent b={b} readOnly={readOnly} classMode={classMode} />
             </BlockFrame>
           ))}
