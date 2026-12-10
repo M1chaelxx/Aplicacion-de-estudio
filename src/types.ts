@@ -9,6 +9,7 @@ export interface Note { id: string; unitId: string; title: string; author?: stri
 export interface Stroke {
   id: string
   t: 'pen' | 'hl'
+  k?: string           // tipo de lápiz (lapiz, boli, pluma, pincel, marcador, grafito)
   c: string            // color ('auto' = color de texto del tema)
   w: number            // grosor
   pts: number[]

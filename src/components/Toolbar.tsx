@@ -1,9 +1,10 @@
-import { useState, ReactNode } from 'react'
+import { useState, ReactNode, memo } from 'react'
 import { useApp, Tool } from '../store/useApp'
 import { Background, PAGE_SIZES, PageSize, isInf } from '../types'
 import { insertBlock } from '../lib/insert'
 import { enterClass } from '../lib/classmode'
 import { FIGURES } from '../lib/figures'
+import { PEN_KINDS, strokeOutline } from '../lib/ink'
 import { insertPos } from '../lib/insert'
 
 const COLORS = ['auto', '#d92d3a', '#2f6fed', '#1f9d55', '#e08a00', '#8e4ec6']
@@ -11,6 +12,14 @@ const BGS: [Background, string][] = [['plain', 'Liso'], ['grid', 'Cuadriculado']
   ['lines', 'Rayado'], ['lines-n', 'Rayado angosto'], ['lines-w', 'Rayado ancho'], ['iso', 'Isométrico'], ['music', 'Pentagrama'], ['cornell', 'Cornell'], ['axes', 'Ejes cartesianos']]
 const FIXED_BG: Background[] = ['iso', 'cornell', 'axes']
 const TABS: [string, string, string][] = [['draw', '✏️', 'Trazo'], ['ins', '＋', 'Insertar'], ['page', '📄', 'Hoja y fondo'], ['view', '🔍', 'Vista']]
+
+/** Muestra de cómo escribe cada lápiz. */
+const PenSample = memo(function PenSample({ id, w }: { id: string; w: number }) {
+  const pts: number[] = []
+  for (let i = 0; i <= 40; i++) { const t = i / 40; pts.push(8 + t * 84, 18 + Math.sin(t * Math.PI * 2) * 7, 0.15 + 0.8 * Math.sin(t * Math.PI)) }
+  const o = strokeOutline({ id: 'x', t: 'pen', k: id, c: '', w, pts })
+  return <svg viewBox="0 0 100 36" width="100" height="36"><path d={o.length ? 'M' + o.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L') + 'Z' : ''} fill="currentColor" /></svg>
+})
 
 export function Menu({ label, children, right, title }: { label: ReactNode; children: (close: () => void) => ReactNode; right?: boolean; title?: string }) {
   const [pos, setPos] = useState<{ top: number; left?: number; right?: number } | null>(null)
@@ -91,6 +100,19 @@ export default function Toolbar({ onFigures, onExport, onSettings, onShare, onTo
         </div>
         {open && <div className="tb-panel">
           {tab === 'draw' && <>
+            <div className="tp-sec">
+              <div className="tp-t">Lápices</div>
+              <div className="tp-row">
+                {PEN_KINDS.map(k => (
+                  <button key={k.id} className={'kindbtn' + (s.tool === 'pen' && s.pen.kind === k.id ? ' on' : '')} title={k.name}
+                    onClick={() => { s.setTool('pen'); s.setPen({ kind: k.id, width: k.w }) }}>
+                    <PenSample id={k.id} w={k.w} /><span>{k.name}</span>
+                  </button>))}
+                <button className={'kindbtn' + (s.tool === 'hl' ? ' on' : '')} title="Resaltador" onClick={() => s.setTool('hl')}>
+                  <svg viewBox="0 0 100 36" width="100" height="36"><rect x="8" y="9" width="84" height="18" rx="3" fill={s.pen.hlColor} opacity=".6" /></svg><span>Resaltador</span>
+                </button>
+              </div>
+            </div>
             <div className="tp-sec">
               <div className="tp-t">{pen ? 'Color del resaltador' : 'Color'}</div>
               <div className="tp-row">

@@ -3,15 +3,15 @@ import { useApp } from '../store/useApp'
 import { Stroke, uid, Page } from '../types'
 import { makeTouchTracker, applyGesture, capture } from '../lib/gesture'
 import { worldEdges, blockByInstruments } from './blocks/InstrumentBlock'
-import { strokeOutline, outlineToPath2D, simplify, hitStroke } from '../lib/ink'
+import { strokeOutline, outlineToPath2D, simplify, hitStroke, strokeAlpha } from '../lib/ink'
 
 const pathCache = new WeakMap<Stroke, Path2D>()
 const getPath = (s: Stroke) => { let p = pathCache.get(s); if (!p) { p = outlineToPath2D(strokeOutline(s)); pathCache.set(s, p) } return p }
 const inkColor = () => getComputedStyle(document.documentElement).getPropertyValue('--ink').trim() || '#000'
 
 export interface Cam { ox: number; oy: number; z: number; w: number; h: number }
-const setCam = (ctx: CanvasRenderingContext2D, cam: Cam, dpr: number) => {
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+const setCam = (ctx: CanvasRenderingContext2D, cam: Cam, dpr: number, clear = true) => {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); if (clear) ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
   ctx.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, dpr * cam.ox, dpr * cam.oy)
 }
 
@@ -24,7 +24,7 @@ function paint(ctx: CanvasRenderingContext2D, page: Page, hidden: Set<string>, d
     if (s.blockId && !blk) continue
     ctx.save()
     if (blk) ctx.translate(blk.x, blk.y)
-    ctx.globalAlpha = s.t === 'hl' ? 0.4 : 1
+    ctx.globalAlpha = strokeAlpha(s)
     ctx.fillStyle = s.c === 'auto' ? auto : s.c
     ctx.fill(getPath(s))
     ctx.restore()
@@ -37,34 +37,47 @@ export default function InkLayer({ page, zoom, cam, readOnly, scale = 1, infinit
   const live = useRef<HTMLCanvasElement>(null)
   const tool = useApp(s => s.tool)
   const theme = useApp(s => s.theme)
-  const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1)) * scale
+  // resolución limitada por presupuesto de píxeles: en hojas grandes y pantallas densas el lienzo pesaba demasiado
+  const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1), Math.max(1, Math.sqrt(5e6 / Math.max(1, cam.w * cam.h)))) * scale
   const erased = useRef(new Set<string>())
   const cur = useRef<{ pts: number[]; blockId?: string; ox: number; oy: number; id: number; kind: 'draw' | 'erase' | 'laser'; lock?: [number, number, number, number] } | null>(null)
   const penSeen = useRef(0)
   const trail = useRef<{ x: number; y: number; t: number }[]>([])
   const raf = useRef(0)
+  const rect = useRef<DOMRect | null>(null)
+  const dirty = useRef<number[] | null>(null)   // área (mundo) que ocupa el trazo en vivo
+  const sched = () => { if (!raf.current) raf.current = requestAnimationFrame(() => { raf.current = 0; drawLive() }) }
 
+  const drawKey = page.blocks.filter(b => b.type === 'draw').map(b => b.id + b.x + ',' + b.y).join('|')
   useEffect(() => {
     const c = base.current!; c.width = Math.max(1, Math.round(cam.w * dpr)); c.height = Math.max(1, Math.round(cam.h * dpr))
     paint(c.getContext('2d')!, page, erased.current, dpr, cam)
-  }, [page.ink, page.blocks, cam.w, cam.h, cam.ox, cam.oy, cam.z, theme, dpr])
+  }, [page.ink, drawKey, cam.w, cam.h, cam.ox, cam.oy, cam.z, theme, dpr])
   useEffect(() => { const l = live.current!; l.width = Math.max(1, Math.round(cam.w * dpr)); l.height = Math.max(1, Math.round(cam.h * dpr)) }, [cam.w, cam.h, dpr])
 
   const pos = (e: PointerEvent | React.PointerEvent) => {
-    const r = live.current!.getBoundingClientRect(), c = camRef.current
+    const r = rect.current || live.current!.getBoundingClientRect(), c = camRef.current
     return { x: ((e.clientX - r.left) / zoom - c.ox) / c.z, y: ((e.clientY - r.top) / zoom - c.oy) / c.z }
   }
   const drawLive = () => {
     const l = live.current!, ctx = l.getContext('2d')!
-    setCam(ctx, camRef.current, dpr)
     const st = useApp.getState(), cc = cur.current
     if (cc?.kind === 'draw') {
       const hl = st.tool === 'hl'
-      const s: Stroke = { id: 'live', t: hl ? 'hl' : 'pen', c: hl ? st.pen.hlColor : st.pen.color, w: hl ? st.pen.hlWidth : st.pen.width, pts: cc.pts }
-      ctx.globalAlpha = hl ? 0.4 : 1; ctx.fillStyle = s.c === 'auto' ? inkColor() : s.c
+      const s: Stroke = { id: 'live', t: hl ? 'hl' : 'pen', k: hl ? undefined : st.pen.kind, c: hl ? st.pen.hlColor : st.pen.color, w: hl ? st.pen.hlWidth : st.pen.width, pts: cc.pts }
+      // solo se borra y repinta el rectángulo que ocupa el trazo (el lienzo completo es enorme en tablets)
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9
+      for (let i = 0; i < cc.pts.length; i += 3) { x0 = Math.min(x0, cc.pts[i]); x1 = Math.max(x1, cc.pts[i]); y0 = Math.min(y0, cc.pts[i + 1]); y1 = Math.max(y1, cc.pts[i + 1]) }
+      const m = s.w * 3 + 6
+      const r = [x0 + cc.ox - m, y0 + cc.oy - m, x1 + cc.ox + m, y1 + cc.oy + m]
+      setCam(ctx, camRef.current, dpr, false)
+      const d = dirty.current ? [Math.min(r[0], dirty.current[0]), Math.min(r[1], dirty.current[1]), Math.max(r[2], dirty.current[2]), Math.max(r[3], dirty.current[3])] : r
+      ctx.clearRect(d[0], d[1], d[2] - d[0], d[3] - d[1]); dirty.current = d
+      ctx.save(); ctx.translate(cc.ox, cc.oy)
+      ctx.globalAlpha = strokeAlpha(s); ctx.fillStyle = s.c === 'auto' ? inkColor() : s.c
       ctx.fill(outlineToPath2D(strokeOutline(s)))
-      ctx.globalAlpha = 1
-    }
+      ctx.restore(); ctx.globalAlpha = 1
+    } else { setCam(ctx, camRef.current, dpr); dirty.current = null }
     const t = performance.now()
     trail.current = trail.current.filter(p => t - p.t < 800)
     if (st.tool === 'laser' && trail.current.length) {
@@ -73,7 +86,7 @@ export default function InkLayer({ page, zoom, cam, readOnly, scale = 1, infinit
         ctx.beginPath(); ctx.arc(p.x, p.y, 4 + 7 * a * (i === trail.current.length - 1 ? 1 : .5), 0, 7)
         ctx.fillStyle = `rgba(255,30,30,${a * .8})`; ctx.fill()
       })
-      raf.current = requestAnimationFrame(drawLive)
+      sched()
     } else if (cc?.kind === 'erase' && trail.current.length) {
       const p = trail.current[trail.current.length - 1]
       ctx.beginPath(); ctx.arc(p.x, p.y, 14, 0, 7); ctx.strokeStyle = '#888'; ctx.lineWidth = 1.5; ctx.stroke()
@@ -99,6 +112,7 @@ export default function InkLayer({ page, zoom, cam, readOnly, scale = 1, infinit
   const down = (e: React.PointerEvent) => {
     if (readOnly) return
     const st = useApp.getState()
+    rect.current = live.current!.getBoundingClientRect()
     if (e.pointerType === 'touch') {
       // rechazo de palma: si se usó lápiz hace poco, se ignora el toque; si no, un dedo desplaza la hoja
       if (performance.now() - penSeen.current < 1500) return
@@ -147,7 +161,7 @@ export default function InkLayer({ page, zoom, cam, readOnly, scale = 1, infinit
     const st = useApp.getState()
     const c = cur.current
     if (!c) {
-      if (st.tool === 'laser' || st.tool === 'eraser') { const { x, y } = pos(e); trail.current.push({ x, y, t: performance.now() }); trail.current = trail.current.slice(-20); cancelAnimationFrame(raf.current); drawLive() }
+      if (st.tool === 'laser' || st.tool === 'eraser') { const { x, y } = pos(e); trail.current.push({ x, y, t: performance.now() }); trail.current = trail.current.slice(-20); sched() }
       return
     }
     if (c.id !== e.pointerId) return
@@ -160,11 +174,12 @@ export default function InkLayer({ page, zoom, cam, readOnly, scale = 1, infinit
         c.pts = [c.pts[0], c.pts[1], c.pts[2], ax + t * dx, ay + t * dy, c.pts[2]]
       } else if (c.kind === 'draw') {
         const pr = ev.pointerType === 'pen' ? Math.max(0.05, ev.pressure || 0.5) : 0.5
-        c.pts.push(x - c.ox, y - c.oy, pr)
+        const n = c.pts.length
+        if (n < 3 || Math.hypot(x - c.ox - c.pts[n - 3], y - c.oy - c.pts[n - 2]) > 0.8) c.pts.push(x - c.ox, y - c.oy, pr)
       } else if (c.kind === 'erase') eraseAt(x, y)
       trail.current.push({ x, y, t: performance.now() }); trail.current = trail.current.slice(-24)
     }
-    cancelAnimationFrame(raf.current); drawLive()
+    sched()
   }
   const up = (e: React.PointerEvent) => {
     touches.current.remove(e.pointerId)
@@ -175,15 +190,23 @@ export default function InkLayer({ page, zoom, cam, readOnly, scale = 1, infinit
       const st = useApp.getState(), hl = st.tool === 'hl'
       let pts = c.pts
       if (pts.length === 3) pts = [...pts, pts[0] + 0.1, pts[1], pts[2]]
-      useApp.getState().addStroke({
-        id: uid(), t: hl ? 'hl' : 'pen', c: hl ? st.pen.hlColor : st.pen.color, w: hl ? st.pen.hlWidth : st.pen.width,
-        pts: simplify(pts, 0.25), ...(c.blockId ? { blockId: c.blockId } : {}),
-      })
+      const stroke: Stroke = {
+        id: uid(), t: hl ? 'hl' : 'pen', ...(hl ? {} : { k: st.pen.kind }), c: hl ? st.pen.hlColor : st.pen.color, w: hl ? st.pen.hlWidth : st.pen.width,
+        pts: simplify(pts, 0.08), ...(c.blockId ? { blockId: c.blockId } : {}),
+      }
+      // se pinta ya en el lienzo base para que no parpadee ni "se rehaga" al soltar el lápiz
+      const bctx = base.current!.getContext('2d')!
+      setCam(bctx, camRef.current, dpr, false)
+      bctx.save(); bctx.translate(c.ox, c.oy); bctx.globalAlpha = strokeAlpha(stroke)
+      bctx.fillStyle = stroke.c === 'auto' ? inkColor() : stroke.c; bctx.fill(getPath(stroke)); bctx.restore()
+      useApp.getState().addStroke(stroke)
     } else if (c.kind === 'erase' && erased.current.size) {
       useApp.getState().removeStrokes([...erased.current])
     }
     erased.current = new Set()
-    if (c.kind !== 'laser') { trail.current = []; drawLive() } else drawLive()
+    cancelAnimationFrame(raf.current); raf.current = 0
+    if (c.kind !== 'laser') trail.current = []
+    drawLive()
   }
 
   const cls = tool === 'select' || readOnly ? 'off' : tool === 'eraser' ? 'eraser' : tool === 'laser' ? 'laser' : 'pen'

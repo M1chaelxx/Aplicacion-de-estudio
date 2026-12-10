@@ -1,5 +1,5 @@
 import { capture } from '../lib/gesture'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useApp } from '../store/useApp'
 import { Page, Block, pageW, isInf } from '../types'
 import BlockFrame from './BlockFrame'
@@ -13,7 +13,7 @@ import DrawBlock from './blocks/DrawBlock'
 import InstrumentBlock from './blocks/InstrumentBlock'
 import { applyGesture, makeTouchTracker } from '../lib/gesture'
 
-export function BlockContent({ b, readOnly, classMode }: { b: Block; readOnly: boolean; classMode: boolean }) {
+export const BlockContent = memo(function BlockContent({ b, readOnly, classMode }: { b: Block; readOnly: boolean; classMode: boolean }) {
   switch (b.type) {
     case 'text': return <TextBlock block={b} readOnly={readOnly} />
     case 'formula': return <FormulaBlock block={b} readOnly={readOnly} classMode={classMode} />
@@ -23,7 +23,7 @@ export function BlockContent({ b, readOnly, classMode }: { b: Block; readOnly: b
     case 'draw': return <DrawBlock block={b} />
     case 'instrument': return <InstrumentBlock block={b} readOnly={readOnly} />
   }
-}
+})
 
 export const extraButtons = (b: Block, readOnly: boolean) => (!readOnly && (b.type === 'graph' || b.type === 'physics'))
   ? <button title="Opciones y valores" className={b.data?.open ? 'on' : ''} onClick={() => useApp.getState().updateBlockData(b.id, { open: !b.data?.open }, false)}>⚙</button> : undefined

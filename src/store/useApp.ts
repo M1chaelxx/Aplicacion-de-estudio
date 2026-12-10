@@ -4,7 +4,7 @@ import { dbPut, dbAll, dbGet, metaGet, metaSet } from '../lib/db'
 import { TEMPLATES } from '../lib/templates'
 
 export type Tool = 'select' | 'pen' | 'hl' | 'eraser' | 'laser'
-export interface PenSettings { color: string; width: number; hlColor: string; hlWidth: number }
+export interface PenSettings { color: string; width: number; hlColor: string; hlWidth: number; kind: string }
 export interface Snapshot { blocks: Block[]; ink: Stroke[]; background: Background; height: number; width?: number; size?: PageSize }
 const viewMem: Record<string, View> = {}
 
@@ -115,7 +115,7 @@ export const useApp = create<State>((set, get) => {
   return {
     ready: false, viewer: false, subjects: [], units: [], notes: [], noteId: null, pageId: null, page: null,
     selectedId: null, tool: 'select',
-    pen: { color: 'auto', width: 3, hlColor: '#ffe14d', hlWidth: 18 },
+    pen: { color: 'auto', width: 3, hlColor: '#ffe14d', hlWidth: 18, kind: 'lapiz' },
     theme: 'light', author: '', classMode: false, revealed: {}, zoom: 1, view: { x: 120, y: 90, z: 1 }, saveState: 'saved',
     past: [], future: [], syncTick: 0,
 
