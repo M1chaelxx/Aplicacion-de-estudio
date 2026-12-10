@@ -30,7 +30,8 @@ function ShareViewerRoot({ token }: { token: string }) {
 
 function Editor() {
   const s = useApp()
-  const [side, setSide] = useState(window.innerWidth > 900)
+  const [side, setSide0] = useState(() => { const v = localStorage.getItem('side'); return v ? v === '1' : window.innerWidth > 900 })
+  const setSide = (v: boolean) => { setSide0(v); localStorage.setItem('side', v ? '1' : '0') }
   const [dlg, setDlg] = useState<null | 'figs' | 'settings' | 'share' | 'pdf-page' | 'pdf-note' | 'png'>(null)
 
   useEffect(() => { s.init(); initSync() /* eslint-disable-next-line */ }, [])

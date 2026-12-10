@@ -260,3 +260,8 @@ input[type=range] { accent-color: var(--accent); }
 .kindbtn.on { border-color: var(--accent); background: var(--accent-soft); }
 .kindbtn:hover { border-color: var(--line); }
 .kindbtn.on:hover { border-color: var(--accent); }
+
+/* el panel izquierdo se oculta sin mover la barra ni la hoja */
+.sidebar { grid-column: 1; }
+.topbar, .main { grid-column: 2; min-width: 0; }
+.app.no-side .topbar, .app.no-side .main { grid-column: 2; }
