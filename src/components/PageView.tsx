@@ -137,10 +137,9 @@ export default function PageView({ page, readOnly = false }: { page: Page; readO
   ))
 
   if (infinite) {
-    const g = 28 * view.z
-    const bgStyle: React.CSSProperties = page.background === 'plain' ? {} : page.background === 'lines'
-      ? { backgroundSize: `100% ${34 * view.z}px`, backgroundPosition: `0 ${view.y}px` }
-      : { backgroundSize: `${g}px ${g}px`, backgroundPosition: `${view.x}px ${view.y}px` }
+    const bgStyle: React.CSSProperties = page.background === 'plain' ? {} : page.background.startsWith('lines')
+      ? { ['--s' as any]: view.z, backgroundPosition: `0 ${view.y}px` }
+      : { ['--s' as any]: view.z, backgroundPosition: `${view.x}px ${view.y}px` }
     return (
       <div className={'workspace inf' + bgCls + (readOnly ? ' readonly' : '')} ref={scroller} style={bgStyle}
         onPointerDown={infDown} onPointerMove={infMove} onPointerUp={infUp} onPointerCancel={infUp} onContextMenu={e => e.preventDefault()}

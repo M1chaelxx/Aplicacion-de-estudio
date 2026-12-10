@@ -283,6 +283,72 @@ function Polygon({ b }: { b: Block }) {
   </>
 }
 
+/* ---------- Ángulo medible ---------- */
+function AngleFig({ b }: { b: Block }) {
+  const d = b.data, { ref, pt } = useSvgPoint()
+  const patch = (p: any, h = false) => useApp.getState().updateBlockData(b.id, p, h)
+  const v: number[] = d.v || [190, 330], p1: number[] = d.p1 || [560, 330], p2: number[] = d.p2 || [440, 110]
+  const drag = useRef<'v' | 'p1' | 'p2' | null>(null)
+  const ang = (p: number[]) => Math.atan2(-(p[1] - v[1]), p[0] - v[0])
+  const a1 = ang(p1), a2 = ang(p2)
+  const deg = (((a2 - a1) / D2R) % 360 + 360) % 360
+  const L2 = Math.hypot(p2[0] - v[0], p2[1] - v[1]), L1 = Math.hypot(p1[0] - v[0], p1[1] - v[1])
+  const snapStep: number = d.snap ?? 1
+  const move = (e: React.PointerEvent) => {
+    if (!drag.current) return
+    const q = pt(e), x = Math.max(10, Math.min(650, q.x)), y = Math.max(10, Math.min(430, q.y))
+    if (drag.current === 'v') {
+      const dx = Math.round(x / 5) * 5 - v[0], dy = Math.round(y / 5) * 5 - v[1]
+      patch({ v: [v[0] + dx, v[1] + dy], p1: [p1[0] + dx, p1[1] + dy], p2: [p2[0] + dx, p2[1] + dy] })
+    } else if (drag.current === 'p1') patch({ p1: [x, y] })
+    else {
+      let a = Math.atan2(-(y - v[1]), x - v[0])
+      if (snapStep > 0) { const rel = (((a - a1) / D2R) % 360 + 360) % 360, sn = Math.round(rel / snapStep) * snapStep; a = a1 + sn * D2R }
+      const L = Math.hypot(x - v[0], y - v[1])
+      patch({ p2: [v[0] + L * Math.cos(a), v[1] - L * Math.sin(a)] })
+    }
+  }
+  const setDeg = (n: number) => { const a = a1 + n * D2R; patch({ p2: [v[0] + L2 * Math.cos(a), v[1] - L2 * Math.sin(a)] }, true) }
+  const r = Math.max(26, Math.min(70, Math.min(L1, L2) * 0.35 + 10))
+  const pa = (a: number, rr: number) => [v[0] + rr * Math.cos(a), v[1] - rr * Math.sin(a)]
+  const S = pa(a1, r), E = pa(a1 + deg * D2R, r)
+  const right = Math.abs(deg - 90) < 0.5
+  const mid = a1 + deg * D2R / 2, lp = pa(mid, r + 26)
+  const kind = right ? 'recto' : Math.abs(deg - 180) < 0.5 ? 'llano' : deg < 90 ? 'agudo' : deg < 180 ? 'obtuso' : deg < 360 ? 'cóncavo' : 'completo'
+  const col = d.color && d.color !== 'auto' ? d.color : 'currentColor'
+  const h = (k: 'v' | 'p1' | 'p2', p: number[], fill: string) => <circle cx={p[0]} cy={p[1]} r="11" fill={fill} stroke="var(--accent)" strokeWidth="3" style={{ cursor: 'grab', touchAction: 'none' }}
+    onPointerDown={e => { e.stopPropagation(); capture(e.target as Element, e.pointerId); drag.current = k }} />
+  return <>
+    <svg ref={ref} viewBox="0 0 660 440" preserveAspectRatio="xMidYMid meet" onPointerMove={move} onPointerUp={() => { drag.current = null }} onPointerDown={e => e.stopPropagation()}>
+      <path d={right ? `M${pa(a1, r * .6)[0]},${pa(a1, r * .6)[1]} L${v[0] + r * .6 * (Math.cos(a1) + Math.cos(a1 + Math.PI / 2))},${v[1] - r * .6 * (Math.sin(a1) + Math.sin(a1 + Math.PI / 2))} L${pa(a1 + Math.PI / 2, r * .6)[0]},${pa(a1 + Math.PI / 2, r * .6)[1]}`
+        : `M${v[0]},${v[1]} L${S[0]},${S[1]} A${r},${r} 0 ${deg > 180 ? 1 : 0} 0 ${E[0]},${E[1]} Z`}
+        fill={right ? 'none' : 'rgba(224,138,0,.18)'} stroke="#e08a00" strokeWidth="2.5" />
+      {d.guides && <line x1={v[0] - 40} y1={v[1]} x2={v[0] + 600} y2={v[1]} stroke="var(--grid2)" strokeDasharray="6 5" />}
+      <line x1={v[0]} y1={v[1]} x2={p1[0]} y2={p1[1]} stroke={col} strokeWidth="4" strokeLinecap="round" />
+      <line x1={v[0]} y1={v[1]} x2={p2[0]} y2={p2[1]} stroke={col} strokeWidth="4" strokeLinecap="round" />
+      <text x={lp[0]} y={lp[1] + 6} textAnchor="middle" fontSize="20" fontWeight="700" fill="#e08a00">{d.label ? d.label + ' = ' : ''}{Math.round(deg * 10) / 10}°</text>
+      {h('p1', p1, 'var(--sheet)')}{h('p2', p2, 'var(--sheet)')}{h('v', v, 'var(--accent)')}
+    </svg>
+    {d.open && (
+      <div className="panel-side">
+        <h4>Ángulo</h4>
+        <label>Medida {num(Math.round(deg * 10) / 10, n => setDeg(((n % 360) + 360) % 360), '0.5', 64)} °</label>
+        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+          {[30, 45, 60, 90, 120, 135, 180].map(n => <button key={n} className="btn" onClick={() => setDeg(n)}>{n}°</button>)}
+        </div>
+        <label>Nombre {txt(d.label ?? '', s => patch({ label: s }), 50)}</label>
+        <label>Ajuste al arrastrar <select value={snapStep} onChange={e => patch({ snap: +e.target.value })}>
+          <option value={0}>libre</option><option value={1}>1°</option><option value={5}>5°</option><option value={15}>15°</option></select></label>
+        <label><input type="checkbox" checked={!!d.guides} onChange={e => patch({ guides: e.target.checked })} /> Línea horizontal guía</label>
+        <h4>Resultado</h4>
+        <div style={{ fontSize: 13, lineHeight: 1.7 }}>Es un ángulo <b>{kind}</b><br />
+          {deg < 90 && <>Complemento: {f1(90 - deg)}°<br /></>}{deg < 180 && <>Suplemento: {f1(180 - deg)}°<br /></>}Radianes: {f1(deg * D2R)} rad</div>
+        <div className="status">Arrastrá los círculos: el del vértice mueve todo, los otros giran cada lado.</div>
+      </div>
+    )}
+  </>
+}
+
 export default function PhysicsBlock({ block }: { block: Block; readOnly: boolean }) {
   const d = block.data
   return (
@@ -294,6 +360,7 @@ export default function PhysicsBlock({ block }: { block: Block; readOnly: boolea
           case 'incline': return <Incline b={block} />
           case 'kin': return <Kinematics b={block} />
           case 'polygon': return <Polygon b={block} />
+          case 'angle': return <AngleFig b={block} />
           default: return <ShapeFigure b={block} />
         }
       })()}

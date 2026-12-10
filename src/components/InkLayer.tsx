@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useApp } from '../store/useApp'
 import { Stroke, uid, Page } from '../types'
 import { makeTouchTracker, applyGesture, capture } from '../lib/gesture'
-import { worldEdges } from './blocks/InstrumentBlock'
+import { worldEdges, blockByInstruments } from './blocks/InstrumentBlock'
 import { strokeOutline, outlineToPath2D, simplify, hitStroke } from '../lib/ink'
 
 const pathCache = new WeakMap<Stroke, Path2D>()
@@ -112,7 +112,7 @@ export default function InkLayer({ page, zoom, cam, readOnly, scale = 1, infinit
     if (e.pointerType === 'mouse' && e.button !== 0) return
     if (e.pointerType === 'pen') penSeen.current = performance.now()
     ;capture((e.currentTarget as HTMLElement), e.pointerId)
-    const { x, y } = pos(e)
+    let { x, y } = pos(e)
     const eraserBtn = e.pointerType === 'pen' && (e.buttons & 32) !== 0
     let kind: 'draw' | 'erase' | 'laser' = st.tool === 'eraser' || eraserBtn ? 'erase' : st.tool === 'laser' ? 'laser' : 'draw'
     let blockId: string | undefined, ox = 0, oy = 0
@@ -124,15 +124,16 @@ export default function InkLayer({ page, zoom, cam, readOnly, scale = 1, infinit
     const pr = e.pointerType === 'pen' ? Math.max(0.05, e.pressure || 0.5) : 0.5
     // trazo recto pegado al borde de una regla, escuadra o transportador
     let lock: [number, number, number, number] | undefined, sx = x, sy = y
+    if (kind === 'draw') { [x, y] = blockByInstruments(page.blocks, null, null, x, y); sx = x; sy = y }
     if (kind === 'draw') {
-      let best = 18
+      let best = 24
       for (const ins of page.blocks.filter(b => b.type === 'instrument')) for (const sg of worldEdges(ins)) {
         const [ax, ay, bx, by] = sg, dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1
         const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2))
         const dist = Math.hypot(ax + t * dx - x, ay + t * dy - y)
         if (dist < best) { best = dist; lock = sg }
       }
-      if (lock) { const [ax, ay, bx, by] = lock, dx = bx - ax, dy = by - ay, t = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy); sx = ax + t * dx; sy = ay + t * dy; blockId = undefined; ox = 0; oy = 0 }
+      if (lock) { const [ax, ay, bx, by] = lock, dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy))); sx = ax + t * dx; sy = ay + t * dy; blockId = undefined; ox = 0; oy = 0 }
     }
     cur.current = { pts: kind === 'draw' ? [sx - ox, sy - oy, pr] : [], blockId, ox, oy, id: e.pointerId, kind, lock }
     trail.current = [{ x, y, t: performance.now() }]
@@ -152,9 +153,10 @@ export default function InkLayer({ page, zoom, cam, readOnly, scale = 1, infinit
     if (c.id !== e.pointerId) return
     const evs = (e.nativeEvent as PointerEvent).getCoalescedEvents?.() || [e.nativeEvent as PointerEvent]
     for (const ev of evs.length ? evs : [e.nativeEvent as PointerEvent]) {
-      const { x, y } = pos(ev)
+      let { x, y } = pos(ev)
+      if (c.kind === 'draw' && !c.lock) { const n = c.pts.length; [x, y] = blockByInstruments(page.blocks, n >= 3 ? c.pts[n - 3] + c.ox : null, n >= 3 ? c.pts[n - 2] + c.oy : null, x, y) }
       if (c.kind === 'draw' && c.lock) {
-        const [ax, ay, bx, by] = c.lock, dx = bx - ax, dy = by - ay, t = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)
+        const [ax, ay, bx, by] = c.lock, dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)))
         c.pts = [c.pts[0], c.pts[1], c.pts[2], ax + t * dx, ay + t * dy, c.pts[2]]
       } else if (c.kind === 'draw') {
         const pr = ev.pointerType === 'pen' ? Math.max(0.05, ev.pressure || 0.5) : 0.5

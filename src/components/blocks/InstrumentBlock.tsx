@@ -20,6 +20,52 @@ export function worldEdges(b: Block): Seg[] {
   return localEdges(b).map(([x1, y1, x2, y2]) => [...tf(x1, y1), ...tf(x2, y2)] as Seg)
 }
 
+/** Contorno sólido (mundo) de reglas y escuadras: el lápiz no puede atravesarlo. */
+export function worldPoly(b: Block): [number, number][] | null {
+  const k = b.data?.kind
+  if (k !== 'ruler' && k !== 'square') return null
+  const { w, h } = b, t = (b.rot || 0) * D2R, c = Math.cos(t), s = Math.sin(t), cx = b.x + b.w / 2, cy = b.y + b.h / 2
+  const tf = (lx: number, ly: number): [number, number] => { const dx = lx - w / 2, dy = ly - h / 2; return [cx + dx * c - dy * s, cy + dx * s + dy * c] }
+  const pts: [number, number][] = k === 'ruler' ? [[0, 0], [w, 0], [w, h], [0, h]] : [[0, 0], [0, h], [w, h]]
+  return pts.map(([x, y]) => tf(x, y))
+}
+const inPoly = (x: number, y: number, P: [number, number][]) => {
+  let r = false
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) r = !r
+  return r
+}
+/** Lleva el punto al borde si cae dentro de un instrumento o si el trazo lo atraviesa desde (px,py). */
+export function blockByInstruments(blocks: Block[], px: number | null, py: number | null, x: number, y: number): [number, number] {
+  for (const b of blocks) {
+    const P = b.type === 'instrument' ? worldPoly(b) : null
+    if (!P) continue
+    const cen = P.reduce((a, q) => [a[0] + q[0] / P.length, a[1] + q[1] / P.length], [0, 0])
+    let best: { d: number; qx: number; qy: number; nx: number; ny: number } | null = null
+    const proj = (i: number, ax: number, ay: number, bx: number, by: number) => {
+      const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)), qx = ax + t * dx, qy = ay + t * dy, d = Math.hypot(qx - x, qy - y)
+      let nx = dy, ny = -dx; const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l
+      if (nx * (qx - cen[0]) + ny * (qy - cen[1]) < 0) { nx = -nx; ny = -ny }
+      if (!best || d < best.d) best = { d, qx, qy, nx, ny }
+    }
+    let crossed = false
+    if (px != null && py != null) {
+      let tMin = 1, hit = -1
+      for (let i = 0; i < P.length; i++) {
+        const [ax, ay] = P[i], [bx, by] = P[(i + 1) % P.length]
+        const rx = x - px, ry = y - py, sx = bx - ax, sy = by - ay, den = rx * sy - ry * sx
+        if (Math.abs(den) < 1e-9) continue
+        const t = ((ax - px) * sy - (ay - py) * sx) / den, u = ((ax - px) * ry - (ay - py) * rx) / den
+        if (t > 1e-6 && t < tMin && u >= 0 && u <= 1) { tMin = t; hit = i }
+      }
+      if (hit >= 0) { crossed = true; const [ax, ay] = P[hit], [bx, by] = P[(hit + 1) % P.length]; proj(hit, ax, ay, bx, by) }
+    }
+    if (!crossed && inPoly(x, y, P)) for (let i = 0; i < P.length; i++) { const [ax, ay] = P[i], [bx, by] = P[(i + 1) % P.length]; proj(i, ax, ay, bx, by) }
+    if (best) { const q = best as { qx: number; qy: number; nx: number; ny: number }; x = q.qx + q.nx * 0.6; y = q.qy + q.ny * 0.6 }
+  }
+  return [x, y]
+}
+
 export function drawInstrument(kind: string, w: number, h: number, d: any) {
   if (kind === 'ruler') {
     const n = Math.floor((w - 20) / 4)

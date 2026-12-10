@@ -24,7 +24,7 @@ export const GRAPH_PRESETS: { name: string; data: () => any }[] = [
     params: { v0: { v: 2, min: -10, max: 10 }, a: { v: 1, min: -5, max: 5 } }, xl: 't', xu: 's', yl: 'v', yu: 'm/s' }) },
 ]
 
-export type PhysKind = 'vector' | 'incline' | 'fbd' | 'kin' | 'polygon' | 'shape' | 'instrument'
+export type PhysKind = 'vector' | 'incline' | 'fbd' | 'kin' | 'polygon' | 'angle' | 'shape' | 'instrument'
 export interface FigureDef { id: string; name: string; cat: string; kind: PhysKind; w: number; h: number; data: any }
 
 export const CATS = ['Mecánica', 'Geometría plana', 'Cuerpos geométricos', 'Instrumentos', 'Elementos de física']
@@ -53,6 +53,7 @@ export const FIGURES: FigureDef[] = [
   { id: 'fbd', name: 'Diagrama de cuerpo libre', cat: 'Mecánica', kind: 'fbd', w: 700, h: 440,
     data: { fs: [{ id: '1', name: 'P', mag: 50, ang: 270, color: '#d92d3a' }, { id: '2', name: 'N', mag: 50, ang: 90, color: '#1f9d55' }, { id: '3', name: 'F', mag: 30, ang: 0, color: '#2f6fed' }, { id: '4', name: 'Fr', mag: 10, ang: 180, color: '#e08a00' }], sum: true, unit: 'N', scale: 2, open: true } },
   { id: 'kin', name: 'Ejes x–t, v–t, a–t', cat: 'Mecánica', kind: 'kin', w: 820, h: 540, data: { x0: 0, v0: 2, a: 1, tmax: 10, t: 4, open: true } },
+  { id: 'angle', name: 'Ángulo medible (arrastrable)', cat: 'Geometría plana', kind: 'angle', w: 660, h: 440, data: { v: [190, 330], p1: [560, 330], p2: [367, 153], label: 'α', snap: 1, guides: false, color: 'auto', open: true } },
   { id: 'polygon', name: 'Figura con ángulos (arrastrable)', cat: 'Geometría plana', kind: 'polygon', w: 700, h: 440, data: { n: 3, pts: null, angles: true, lens: true, unit: 'cm', open: true } },
   ...SHAPES.map(([id, name, cat, w, h]) => ({ id: 'sh-' + id, name, cat, kind: 'shape' as PhysKind, w, h,
     data: { shape: id, color: 'auto', label: ['arrow', 'darrow'].includes(id) ? 'F' : id === 'mass' ? 'm' : id === 'angle' ? 'θ' : '', sw: 3, fill: false, ang: 40 } })),

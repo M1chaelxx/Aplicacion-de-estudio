@@ -3,9 +3,14 @@ import { useApp, Tool } from '../store/useApp'
 import { Background, PAGE_SIZES, PageSize, isInf } from '../types'
 import { insertBlock } from '../lib/insert'
 import { enterClass } from '../lib/classmode'
+import { FIGURES } from '../lib/figures'
+import { insertPos } from '../lib/insert'
 
 const COLORS = ['auto', '#d92d3a', '#2f6fed', '#1f9d55', '#e08a00', '#8e4ec6']
-const BGS: [Background, string][] = [['plain', 'Liso'], ['grid', 'Cuadriculado'], ['lines', 'Rayado'], ['axes', 'Ejes cartesianos']]
+const BGS: [Background, string][] = [['plain', 'Liso'], ['grid', 'Cuadriculado'], ['grid-s', 'Cuadrícula chica'], ['grid-l', 'Cuadrícula grande'], ['mm', 'Milimetrado'], ['dots', 'Puntos'],
+  ['lines', 'Rayado'], ['lines-n', 'Rayado angosto'], ['lines-w', 'Rayado ancho'], ['iso', 'Isométrico'], ['music', 'Pentagrama'], ['cornell', 'Cornell'], ['axes', 'Ejes cartesianos']]
+const FIXED_BG: Background[] = ['iso', 'cornell', 'axes']
+const TABS: [string, string, string][] = [['draw', '✏️', 'Trazo'], ['ins', '＋', 'Insertar'], ['page', '📄', 'Hoja y fondo'], ['view', '🔍', 'Vista']]
 
 export function Menu({ label, children, right, title }: { label: ReactNode; children: (close: () => void) => ReactNode; right?: boolean; title?: string }) {
   const [pos, setPos] = useState<{ top: number; left?: number; right?: number } | null>(null)
@@ -31,6 +36,16 @@ export default function Toolbar({ onFigures, onExport, onSettings, onShare, onTo
   const pen = s.tool === 'hl'
   const inf = !!s.page && isInf(s.page)
   const zoomVal = inf ? s.view.z : s.zoom
+  const [tab, setTab] = useState(() => localStorage.getItem('tbTab') || 'draw')
+  const [open, setOpen0] = useState(() => localStorage.getItem('tbOpen') !== '0')
+  const setOpen = (o: boolean) => { setOpen0(o); localStorage.setItem('tbOpen', o ? '1' : '0') }
+  const pickTab = (k: string) => { if (open && tab === k) return setOpen(false); setTab(k); localStorage.setItem('tbTab', k); setOpen(true) }
+  const curW = pen ? s.pen.hlWidth : s.pen.width
+  const setW = (w: number) => s.setPen(pen ? { hlWidth: w } : { width: w })
+  const insertFigure = (id: string) => {
+    const f = FIGURES.find(x => x.id === id)!
+    s.addBlock({ type: f.kind === 'instrument' ? 'instrument' : 'physics', ...insertPos(), w: f.w, h: f.h, data: f.kind === 'instrument' ? structuredClone(f.data) : { ...structuredClone(f.data), kind: f.kind } })
+  }
   const zoomBy = (r: number) => {
     if (!inf) return s.setZoom(s.zoom * r)
     const el = document.querySelector('.workspace')!, cx = el.clientWidth / 2, cy = el.clientHeight / 2, v = s.view, nz = Math.min(4, Math.max(0.1, v.z * r))
@@ -56,7 +71,7 @@ export default function Toolbar({ onFigures, onExport, onSettings, onShare, onTo
         <button className="btn icon" title={s.theme === 'dark' ? 'Modo claro' : 'Modo oscuro'} onClick={() => s.setTheme(s.theme === 'dark' ? 'light' : 'dark')}>{s.theme === 'dark' ? '☀️' : '🌙'}</button>
         <button className="btn icon" title="Ajustes, autoría, sincronización y copia de seguridad" onClick={onSettings}>⚙️</button>
       </div>
-      {note && (
+      {note && <>
         <div className="tb-row tb-tools">
           <div className="tb-group">
             {T('select', '🖱', 'Seleccionar / mover (V)')}
@@ -65,43 +80,84 @@ export default function Toolbar({ onFigures, onExport, onSettings, onShare, onTo
             {T('eraser', '🧽', 'Borrador (E)')}
             {T('laser', '🔴', 'Puntero láser (L)')}
           </div>
-          {(s.tool === 'pen' || s.tool === 'hl') && <div className="tb-group">
-            {(pen ? ['#ffe14d', '#7CFC9a', '#ff9ec7', '#7fd4ff'] : COLORS).map(c => (
-              <button key={c} className={'swatch' + ((pen ? s.pen.hlColor : s.pen.color) === c ? ' on' : '')} title={c === 'auto' ? 'Color del tema' : c}
-                style={{ background: c === 'auto' ? 'linear-gradient(135deg,#111 50%,#fff 50%)' : c }}
-                onClick={() => s.setPen(pen ? { hlColor: c } : { color: c })} />
-            ))}
-            <input type="range" min={pen ? 8 : 1} max={pen ? 40 : 14} value={pen ? s.pen.hlWidth : s.pen.width} title="Grosor"
-              onChange={e => s.setPen(pen ? { hlWidth: +e.target.value } : { width: +e.target.value })} style={{ width: 90 }} />
-          </div>}
           <div className="tb-group">
             <button className="btn icon" title="Deshacer (Ctrl+Z)" disabled={!s.past.length} onClick={s.undo}>↶</button>
             <button className="btn icon" title="Rehacer (Ctrl+Shift+Z)" disabled={!s.future.length} onClick={s.redo}>↷</button>
           </div>
-          <div className="tb-group">
-            <Menu label="＋ Insertar">{() => <>
-              <button onClick={() => insertBlock('text')}>🅣 Texto (T)</button>
-              <button onClick={() => insertBlock('formula')}>∑ Fórmula (F)</button>
-              <button onClick={() => insertBlock('graph')}>📈 Gráfico de funciones (G)</button>
-              <button onClick={() => insertBlock('draw')}>✍ Zona de dibujo a mano</button>
-              <button onClick={() => insertBlock('image')}>🖼 Imagen</button>
-            </>}</Menu>
-            <button className="btn" onClick={onFigures} title="Figuras de física, geometría e instrumentos (regla, compás…)">🔺 Figuras</button>
+          <div className="tb-group tabs">
+            {TABS.map(([k, ic, n]) => <button key={k} className={'tab' + (open && tab === k ? ' on' : '')} onClick={() => pickTab(k)}>{ic} {n}</button>)}
           </div>
-          <div className="tb-group">
-            <Menu label="▦ Fondo">{() => BGS.map(([k, n]) => <button key={k} onClick={() => s.setBackground(k)}>{s.page?.background === k ? '✓ ' : ''}{n}</button>)}</Menu>
-            <Menu label="📄 Hoja">{() => <>
-              {(Object.keys(PAGE_SIZES) as PageSize[]).map(k => <button key={k} onClick={() => s.setPageSize(k)}>{(s.page?.size ?? 'continua') === k ? '✓ ' : ''}{PAGE_SIZES[k].name}</button>)}
-            </>}</Menu>
-          </div>
-          <div className="tb-group">
-            <button className="btn icon" title="Alejar" onClick={() => zoomBy(1 / 1.15)}>−</button>
-            <span className="status" style={{ minWidth: 40, textAlign: 'center' }}>{Math.round(zoomVal * 100)}%</span>
-            <button className="btn icon" title="Acercar" onClick={() => zoomBy(1.15)}>＋</button>
-            {inf && <button className="btn icon" title="Volver al inicio de la pizarra" onClick={() => s.setView({ x: 120, y: 90, z: 1 })}>⌖</button>}
-          </div>
+          <button className="btn icon" title={open ? 'Ocultar la barra de opciones' : 'Mostrar la barra de opciones'} onClick={() => setOpen(!open)}>{open ? '▴' : '▾'}</button>
         </div>
-      )}
+        {open && <div className="tb-panel">
+          {tab === 'draw' && <>
+            <div className="tp-sec">
+              <div className="tp-t">{pen ? 'Color del resaltador' : 'Color'}</div>
+              <div className="tp-row">
+                {(pen ? ['#ffe14d', '#7CFC9a', '#ff9ec7', '#7fd4ff', '#ffb36b'] : COLORS).map(c => (
+                  <button key={c} className={'swatch big' + ((pen ? s.pen.hlColor : s.pen.color) === c ? ' on' : '')} title={c === 'auto' ? 'Color del tema' : c}
+                    style={{ background: c === 'auto' ? 'linear-gradient(135deg,#111 50%,#fff 50%)' : c }}
+                    onClick={() => s.setPen(pen ? { hlColor: c } : { color: c })} />
+                ))}
+                <label className="swatch big custom" title="Otro color">＋<input type="color" value={/^#[0-9a-f]{6}$/i.test(pen ? s.pen.hlColor : s.pen.color) ? (pen ? s.pen.hlColor : s.pen.color) : '#000000'}
+                  onChange={e => s.setPen(pen ? { hlColor: e.target.value } : { color: e.target.value })} /></label>
+              </div>
+            </div>
+            <div className="tp-sec grow">
+              <div className="tp-t">Grosor del trazo</div>
+              <div className="tp-row">
+                {(pen ? [8, 14, 22, 34] : [1, 2, 3, 5, 8, 12]).map(w => (
+                  <button key={w} className={'wbtn' + (curW === w ? ' on' : '')} title={w + ' px'} onClick={() => setW(w)}><i style={{ height: Math.min(w, 22) }} /></button>
+                ))}
+                <input type="range" min={pen ? 4 : 0.5} max={pen ? 60 : 30} step={0.5} value={curW} onChange={e => setW(+e.target.value)} style={{ width: 130 }} />
+                <input type="number" className="wnum" min={0.5} max={60} step={0.5} value={curW} onChange={e => { const n = parseFloat(e.target.value); if (n > 0) setW(Math.min(60, n)) }} /> <span className="status">px</span>
+                <div className="pen-prev" style={{ width: 120 }}><i style={{ height: Math.max(1, curW), background: pen ? s.pen.hlColor : (s.pen.color === 'auto' ? 'var(--ink)' : s.pen.color), opacity: pen ? .6 : 1 }} /></div>
+              </div>
+            </div>
+          </>}
+          {tab === 'ins' && <div className="tp-row wrap">
+            <button className="big" onClick={() => insertBlock('text')}><b>🅣</b>Texto<small>T</small></button>
+            <button className="big" onClick={() => insertBlock('formula')}><b>∑</b>Fórmula<small>F</small></button>
+            <button className="big" onClick={() => insertBlock('graph')}><b>📈</b>Gráfico<small>G</small></button>
+            <button className="big" onClick={() => insertBlock('draw')}><b>✍</b>Zona de dibujo</button>
+            <button className="big" onClick={() => insertBlock('image')}><b>🖼</b>Imagen</button>
+            <button className="big" onClick={() => insertFigure('angle')}><b>∠</b>Ángulo</button>
+            <button className="big" onClick={() => insertFigure('ins-ruler')}><b>📏</b>Regla</button>
+            <button className="big" onClick={() => insertFigure('ins-compass')}><b>🧭</b>Compás</button>
+            <button className="big accent" onClick={onFigures} title="Figuras de física, geometría e instrumentos"><b>🔺</b>Todas las figuras…</button>
+          </div>}
+          {tab === 'page' && <>
+            <div className="tp-sec">
+              <div className="tp-t">Fondo de la hoja</div>
+              <div className="gal">
+                {BGS.filter(([k]) => !inf || !FIXED_BG.includes(k)).map(([k, n]) => (
+                  <button key={k} className={'opt' + (s.page?.background === k ? ' on' : '')} onClick={() => s.setBackground(k)}>
+                    <span className={'pv' + (k === 'plain' ? '' : ' bg-' + k)} />{n}
+                  </button>))}
+              </div>
+            </div>
+            <div className="tp-sec">
+              <div className="tp-t">Tamaño de la hoja</div>
+              <div className="gal">
+                {(Object.keys(PAGE_SIZES) as PageSize[]).map(k => {
+                  const z = PAGE_SIZES[k], r = z.w / z.h, ph = 40, pw = Math.max(14, Math.min(56, ph * r))
+                  const [t1, t2] = z.name.split(' (')
+                  return <button key={k} className={'opt' + ((s.page?.size ?? 'continua') === k ? ' on' : '')} onClick={() => s.setPageSize(k)}>
+                    <span className="pv"><span className={'pg' + (k === 'infinita' ? ' inf' : '')} style={{ width: pw, height: k === 'infinita' ? 40 : ph }} /></span>{t1}{t2 && <small>{t2.replace(')', '')}</small>}
+                  </button>
+                })}
+              </div>
+            </div>
+          </>}
+          {tab === 'view' && <div className="tp-row wrap">
+            <button className="big" onClick={() => zoomBy(1 / 1.15)}><b>−</b>Alejar</button>
+            <span className="status" style={{ minWidth: 52, textAlign: 'center', fontSize: 16 }}>{Math.round(zoomVal * 100)}%</span>
+            <button className="big" onClick={() => zoomBy(1.15)}><b>＋</b>Acercar</button>
+            {inf && <button className="big" onClick={() => s.setView({ x: 120, y: 90, z: 1 })}><b>⌖</b>Volver al inicio</button>}
+            <button className="big accent" onClick={() => enterClass()}><b>🎓</b>Modo clase</button>
+          </div>}
+        </div>}
+      </>}
     </div>
   )
 }
