@@ -25,8 +25,16 @@ export const BlockContent = memo(function BlockContent({ b, readOnly, classMode 
   }
 })
 
-export const extraButtons = (b: Block, readOnly: boolean) => (!readOnly && (b.type === 'graph' || b.type === 'physics'))
-  ? <button title="Opciones y valores" className={b.data?.open ? 'on' : ''} onClick={() => useApp.getState().updateBlockData(b.id, { open: !b.data?.open }, false)}>⚙</button> : undefined
+export const extraButtons = (b: Block, readOnly: boolean) => {
+  if (readOnly) return undefined
+  const gear = (b.type === 'graph' || b.type === 'physics')
+  const over = gear || b.type === 'instrument' || b.type === 'image'
+  if (!gear && !over) return undefined
+  return <>
+    {gear && <button title="Opciones y valores" className={b.data?.open ? 'on' : ''} onClick={() => useApp.getState().updateBlockData(b.id, { open: !b.data?.open }, false)}>⚙</button>}
+    {over && <button title="Dibujar encima (lápiz)" onClick={() => { const st = useApp.getState(); st.select(null); st.setTool('pen') }}>✏️</button>}
+  </>
+}
 
 export default function PageView({ page, readOnly = false }: { page: Page; readOnly?: boolean }) {
   const zoomStore = useApp(s => s.zoom)

@@ -54,7 +54,7 @@ export default function BlockFrame({ block, readOnly, zoom, infinite, free, drag
   const handlers = { onPointerMove: move, onPointerUp: end, onPointerCancel: end }
 
   return (
-    <div ref={outer} className={'block' + (sel && !readOnly ? ' sel' : '')} data-block={block.id}
+    <div ref={outer} className={'block' + (sel && !readOnly ? ' sel' : '') + (cur.y < 50 ? ' below' : '')} data-block={block.id}
       style={{ left: cur.x, top: cur.y, width: cur.w, height: cur.h, zIndex: block.z, ...((live?.rot ?? rot) ? { transform: `rotate(${live?.rot ?? rot}deg)` } : {}) }}
       onPointerDownCapture={() => { if (!readOnly && tool === 'select' && !sel) select(block.id) }}>
       {!readOnly && (

@@ -137,7 +137,7 @@ export default function Toolbar({ onFigures, onExport, onSettings, onShare, onTo
               </div>
             </div>
           </>}
-          {tab === 'ins' && <div className="tp-row wrap">
+          {tab === 'ins' && <div className="tp-row wrap" onClick={() => setTimeout(() => setOpen(false), 0)}>
             <button className="big" onClick={() => insertBlock('text')}><b>🅣</b>Texto<small>T</small></button>
             <button className="big" onClick={() => insertBlock('formula')}><b>∑</b>Fórmula<small>F</small></button>
             <button className="big" onClick={() => insertBlock('graph')}><b>📈</b>Gráfico<small>G</small></button>

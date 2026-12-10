@@ -298,3 +298,4 @@ export const useApp = create<State>((set, get) => {
     },
   }
 })
+if (import.meta.env.DEV) (window as any).__app = useApp

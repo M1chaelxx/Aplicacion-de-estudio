@@ -138,9 +138,11 @@ export default function InkLayer({ page, zoom, cam, readOnly, scale = 1, infinit
     const pr = e.pointerType === 'pen' ? Math.max(0.05, e.pressure || 0.5) : 0.5
     // trazo recto pegado al borde de una regla, escuadra o transportador
     let lock: [number, number, number, number] | undefined, sx = x, sy = y
-    if (kind === 'draw') { [x, y] = blockByInstruments(page.blocks, null, null, x, y); sx = x; sy = y }
-    if (kind === 'draw') {
-      let best = 24
+    let inside = false
+    if (kind === 'draw') { const [nx, ny] = blockByInstruments(page.blocks, null, null, x, y); inside = Math.hypot(nx - x, ny - y) > 1; x = nx; y = ny; sx = x; sy = y }
+    // el trazo se pega a un borde (línea recta) solo si el lápiz arranca apoyado contra él, no si pasa cerca ni si arranca sobre el cuerpo
+    if (kind === 'draw' && !inside) {
+      let best = 9 / (zoom * camRef.current.z)
       for (const ins of page.blocks.filter(b => b.type === 'instrument')) for (const sg of worldEdges(ins)) {
         const [ax, ay, bx, by] = sg, dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1
         const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2))
