@@ -127,8 +127,8 @@ input[type=range] { accent-color: var(--accent); }
 .draw-block span { position: absolute; left: 8px; top: 4px; color: var(--muted); font-size: 12px; }
 
 .ink-base, .ink-live { position: absolute; left: 0; top: 0; }
-.ink-base { pointer-events: none; }
-.ink-live { z-index: 15; touch-action: none; }
+.ink-base { pointer-events: none; z-index: 99998; }
+.ink-live { z-index: 99999; touch-action: none; }
 .ink-live.off { pointer-events: none; }
 .ink-live.pen { cursor: crosshair; } .ink-live.eraser { cursor: cell; } .ink-live.laser { cursor: none; }
 
@@ -289,3 +289,16 @@ input[type=range] { accent-color: var(--accent); }
 /* bloques pegados al borde superior de la hoja: las barras van debajo para que no se corten */
 .block.below .bhandle { top: auto; bottom: -36px; }
 .block.below .fmtbar { bottom: auto; top: calc(100% + 44px); left: 0; }
+
+/* bandeja de lápices ilustrados */
+.pentray { display: flex; gap: 4px; align-items: flex-end; padding: 10px 8px 0; background: linear-gradient(var(--panel2), var(--panel2)); border: 1px solid var(--line); border-radius: 14px 14px 0 0; overflow-x: auto; max-width: 100%; }
+.penart { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0 6px 6px; border: 0; background: transparent; border-radius: 10px; color: var(--text); font-size: 12px; position: relative; transition: transform .12s; transform: translateY(14px); flex: none; }
+.penart svg { filter: drop-shadow(0 2px 2px rgba(0,0,0,.18)); }
+.penart:hover { transform: translateY(6px); }
+.penart.on { transform: translateY(0); font-weight: 700; color: var(--accent); }
+.penart.on::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 0; height: 3px; border-radius: 3px; background: var(--accent); }
+.penart span { height: 16px; }
+.tb-tools .btn.tool { display: flex; flex-direction: column; gap: 0; align-items: center; padding: 3px 7px; min-width: 52px; line-height: 1.1; font-size: 18px; }
+.tb-tools .btn.tool small { font-size: 10px; color: var(--muted, #6b7385); }
+.tb-tools .btn.tool.on small { color: var(--accent); font-weight: 600; }
+@media (max-width: 1100px) { .penart svg { width: 32px; height: 94px; } .tb-tools .btn.tool { min-width: 46px; } }

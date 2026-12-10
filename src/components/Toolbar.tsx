@@ -5,6 +5,7 @@ import { insertBlock } from '../lib/insert'
 import { enterClass } from '../lib/classmode'
 import { FIGURES } from '../lib/figures'
 import { PEN_KINDS, strokeOutline } from '../lib/ink'
+import PenArt from './PenArt'
 import { insertPos } from '../lib/insert'
 
 const COLORS = ['auto', '#d92d3a', '#2f6fed', '#1f9d55', '#e08a00', '#8e4ec6']
@@ -41,7 +42,7 @@ export default function Toolbar({ onFigures, onExport, onSettings, onShare, onTo
 }) {
   const s = useApp()
   const note = s.notes.find(n => n.id === s.noteId)
-  const T = (t: Tool, icon: string, title: string) => <button className={'btn icon' + (s.tool === t ? ' on' : '')} title={title} onClick={() => s.setTool(t)}>{icon}</button>
+  const T = (t: Tool, icon: string, title: string, label: string) => <button className={'btn tool' + (s.tool === t ? ' on' : '')} title={title} onClick={() => s.setTool(t)}><span>{icon}</span><small>{label}</small></button>
   const pen = s.tool === 'hl'
   const inf = !!s.page && isInf(s.page)
   const zoomVal = inf ? s.view.z : s.zoom
@@ -83,11 +84,11 @@ export default function Toolbar({ onFigures, onExport, onSettings, onShare, onTo
       {note && <>
         <div className="tb-row tb-tools">
           <div className="tb-group">
-            {T('select', '🖱', 'Seleccionar / mover (V)')}
-            {T('pen', '✏️', 'Lápiz (P)')}
-            {T('hl', '🖍', 'Resaltador (H)')}
-            {T('eraser', '🧽', 'Borrador (E)')}
-            {T('laser', '🔴', 'Puntero láser (L)')}
+            {T('select', '🖱', 'Seleccionar / mover (V)', 'Mover')}
+            {T('pen', '✏️', 'Lápiz (P)', 'Lápiz')}
+            {T('hl', '🖍', 'Resaltador (H)', 'Resaltar')}
+            {T('eraser', '🧽', 'Borrador (E)', 'Borrador')}
+            {T('laser', '🔴', 'Puntero láser (L)', 'Láser')}
           </div>
           <div className="tb-group">
             <button className="btn icon" title="Deshacer (Ctrl+Z)" disabled={!s.past.length} onClick={s.undo}>↶</button>
@@ -102,14 +103,14 @@ export default function Toolbar({ onFigures, onExport, onSettings, onShare, onTo
           {tab === 'draw' && <>
             <div className="tp-sec">
               <div className="tp-t">Lápices</div>
-              <div className="tp-row">
+              <div className="pentray">
                 {PEN_KINDS.map(k => (
-                  <button key={k.id} className={'kindbtn' + (s.tool === 'pen' && s.pen.kind === k.id ? ' on' : '')} title={k.name}
+                  <button key={k.id} className={'penart' + (s.tool === 'pen' && s.pen.kind === k.id ? ' on' : '')} title={k.name}
                     onClick={() => { s.setTool('pen'); s.setPen({ kind: k.id, width: k.w }) }}>
-                    <PenSample id={k.id} w={k.w} /><span>{k.name}</span>
+                    <PenArt id={k.id} c={s.pen.color === 'auto' ? '#1f2937' : s.pen.color} /><span>{k.name}</span>
                   </button>))}
-                <button className={'kindbtn' + (s.tool === 'hl' ? ' on' : '')} title="Resaltador" onClick={() => s.setTool('hl')}>
-                  <svg viewBox="0 0 100 36" width="100" height="36"><rect x="8" y="9" width="84" height="18" rx="3" fill={s.pen.hlColor} opacity=".6" /></svg><span>Resaltador</span>
+                <button className={'penart' + (s.tool === 'hl' ? ' on' : '')} title="Resaltador" onClick={() => s.setTool('hl')}>
+                  <PenArt id="resaltador" c={s.pen.hlColor} /><span>Resaltador</span>
                 </button>
               </div>
             </div>

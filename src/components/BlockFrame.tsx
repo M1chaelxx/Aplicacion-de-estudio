@@ -42,8 +42,8 @@ export default function BlockFrame({ block, readOnly, zoom, infinite, free, drag
     if (d.mode !== 'move' && d.b.rot) { const t = -d.b.rot * Math.PI / 180, c = Math.cos(t), sn = Math.sin(t); [dx, dy] = [dx * c - dy * sn, dx * sn + dy * c] }
     let { x, y, w, h } = d.b
     if (d.mode === 'move') { x += dx; y += dy }
-    if (d.mode.includes('e')) w = Math.max(60, w + dx)
-    if (d.mode.includes('s')) h = Math.max(40, h + dy)
+    if (d.mode === 'e' || d.mode === 'se') w = Math.max(60, w + dx)
+    if (d.mode === 's' || d.mode === 'se') h = Math.max(40, h + dy)
     setLive({ x: snap(x), y: snap(infinite ? y : Math.max(0, y)), w: snap(w), h: snap(h) })
   }
   const end = () => {
