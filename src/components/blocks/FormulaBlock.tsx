@@ -65,9 +65,29 @@ export default function FormulaBlock({ block, readOnly, classMode }: { block: Bl
     // eslint-disable-next-line
   }, [lines.join('|'), classMode ? revealed : 0, editing, block.w])
 
+  // mientras se edita, el bloque crece con la fórmula (fracciones anidadas, varias líneas) para que nada se corte
+  const editRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = editRef.current
+    if (!editing || !el) return
+    const fit = () => {
+      const kids = [...el.children] as HTMLElement[]
+      const content = kids.reduce((a, k) => a + k.offsetHeight, 0) + 4 * Math.max(0, kids.length - 1) + 28
+      const need = Math.max(140, Math.ceil((content + 12) / 10) * 10), cur = useApp.getState().page?.blocks.find(b => b.id === block.id)?.h ?? 0
+      if (Math.abs(need - cur) > 4) useApp.getState().updateBlock(block.id, { h: need }, false)
+    }
+    const ro = new ResizeObserver(fit)
+    el.querySelectorAll('math-field').forEach(m => ro.observe(m))
+    ro.observe(el)
+    const t = setInterval(fit, 400)
+    fit()
+    return () => { ro.disconnect(); clearInterval(t) }
+    // eslint-disable-next-line
+  }, [editing, draft.current.length])
+
   if (editing && !readOnly) {
     return (
-      <div className="formula-block" onPointerDown={e => e.stopPropagation()}>
+      <div ref={editRef} className="formula-block" onPointerDown={e => e.stopPropagation()}>
         {draft.current.map((l, i) => (
           <div className="fline" key={i}>
             <MathInput value={l} autoFocus={i === draft.current.length - 1} onChange={v => { draft.current = draft.current.map((x, j) => j === i ? v : x) }} />

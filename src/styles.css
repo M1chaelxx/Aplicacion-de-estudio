@@ -265,3 +265,7 @@ input[type=range] { accent-color: var(--accent); }
 .sidebar { grid-column: 1; }
 .topbar, .main { grid-column: 2; min-width: 0; }
 .app.no-side .topbar, .app.no-side .main { grid-column: 2; }
+
+.formula-block > * { flex: none; }
+.formula-block .fline { flex: none; }
+.formula-block math-field { height: auto; min-height: 56px; overflow: visible; }
